@@ -1,4 +1,7 @@
-// Virtual Office Tahap 2 — Edge Function (Deno, Supabase).
+// Virtual Office Tahap 2+3 — Edge Function (Deno, Supabase).
+// Tahap 3: Ruang Asisten AI. API key perusahaan hanya hidup di server:
+// tersimpan terenkripsi AES-GCM di company_ai_secrets (tanpa policy baca),
+// tidak pernah dikembalikan ke frontend (hanya status terpasang).
 // Satu-satunya jalur data frontend -> Supabase. Memvalidasi Telegram WebApp
 // initData (HMAC) lalu memakai service role. Rahasia HANYA dari environment:
 //   TELEGRAM_BOT_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -10,6 +13,10 @@ const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const SUPABASE_URL = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "*";
+// Pemicu jadwal (pg_cron/pg_net atau cron eksternal) memakai secret ini,
+// bukan initData Telegram. Opsional VO_AI_MOCK=1 hanya untuk uji lokal.
+const CRON_SECRET = Deno.env.get("VO_CRON_SECRET") ?? "";
+const AI_MOCK = Deno.env.get("VO_AI_MOCK") === "1";
 
 const cors = {
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
@@ -116,21 +123,204 @@ async function log(companyId: string, actorId: string | null, action: string) {
   }).catch(() => {});
 }
 
+/* ---------- Tahap 3: Asisten AI ---------- */
+const AI_PROVIDERS: Record<string, string> = {
+  groq: "https://api.groq.com/openai/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+  custom: "",
+};
+function resolveProvider(provider: string, baseUrl: string) {
+  if (!(provider in AI_PROVIDERS)) throw new Error("PROVIDER_INVALID");
+  if (provider !== "custom") return { provider, baseUrl: AI_PROVIDERS[provider] };
+  let u: URL;
+  try { u = new URL(String(baseUrl || "")); } catch { throw new Error("BASE_URL_INVALID"); }
+  if (u.protocol !== "https:" || u.username || u.password || u.search)
+    throw new Error("BASE_URL_INVALID");
+  return { provider, baseUrl: u.toString().replace(/\/$/, "") };
+}
+function validateDriveUrl(url: string): string {
+  const s = String(url || "").trim();
+  if (!s) return "";
+  let u: URL;
+  try { u = new URL(s); } catch { throw new Error("DRIVE_URL_INVALID"); }
+  if (u.protocol !== "https:" ||
+      !["drive.google.com", "docs.google.com"].includes(u.hostname))
+    throw new Error("DRIVE_URL_INVALID");
+  return u.toString();
+}
+// Enkripsi key perusahaan: AES-GCM, kunci diturunkan dari service role key
+// server (tidak pernah keluar server). Rotasi service key = key AI harus
+// dimasukkan ulang oleh admin.
+async function aiCryptoKey(): Promise<CryptoKey> {
+  const material = await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode(SERVICE_KEY + ":virtual-office-ai-v1"));
+  return crypto.subtle.importKey("raw", material, { name: "AES-GCM" }, false,
+    ["encrypt", "decrypt"]);
+}
+const b64 = (buf: Uint8Array) => btoa(String.fromCharCode(...buf));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function encryptAiKey(plain: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv }, await aiCryptoKey(), new TextEncoder().encode(plain)));
+  const out = new Uint8Array(iv.length + ct.length);
+  out.set(iv); out.set(ct, iv.length);
+  return b64(out);
+}
+async function decryptAiKey(stored: string): Promise<string> {
+  const raw = unb64(stored);
+  const pt = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: raw.slice(0, 12) }, await aiCryptoKey(), raw.slice(12));
+  return new TextDecoder().decode(pt);
+}
+async function aiSecretRow(companyId: string) {
+  return (await q("company_ai_secrets", `company_id=eq.${companyId}&select=*`))[0] ?? null;
+}
+// Status aman untuk frontend: tanpa key, tanpa ciphertext.
+const aiStatus = (row: any) => row
+  ? { configured: true, provider: row.provider, model: row.model }
+  : { configured: false, provider: "", model: "" };
+
+async function callAiWith(settings: { baseUrl: string; model: string; apiKey: string },
+  messages: { role: string; content: string }[]): Promise<string> {
+  if (AI_MOCK) {
+    const last = messages[messages.length - 1]?.content ?? "";
+    return `[mock AI] Hasil untuk: ${last.slice(0, 160)}`;
+  }
+  const res = await fetch(`${settings.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json",
+      authorization: `Bearer ${settings.apiKey}` },
+    body: JSON.stringify({ model: settings.model, messages, max_tokens: 1200 }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok)
+    throw new Error(`AI_PROVIDER_${res.status}:${String(data?.error?.message ?? "gagal").slice(0, 200)}`);
+  const text = data?.choices?.[0]?.message?.content;
+  if (!text) throw new Error("AI_EMPTY_REPLY");
+  return String(text).trim();
+}
+async function callCompanyAi(companyId: string,
+  messages: { role: string; content: string }[]): Promise<string> {
+  if (AI_MOCK) return callAiWith({ baseUrl: "", model: "mock", apiKey: "" }, messages);
+  const row = await aiSecretRow(companyId);
+  if (!row) throw new Error("AI_NOT_CONFIGURED");
+  return callAiWith({ baseUrl: row.base_url, model: row.model,
+    apiKey: await decryptAiKey(row.api_key_ciphertext) }, messages);
+}
+async function findAgent(companyId: string, agentClientKey: string) {
+  const rows = await q("employees",
+    `company_id=eq.${companyId}&client_key=eq.${encodeURIComponent(agentClientKey)}&is_agent=eq.true&archived_at=is.null&select=*`);
+  if (!rows[0]) throw new Error("AGENT_NOT_FOUND");
+  return rows[0];
+}
+const agentSystem = (agent: any) =>
+  agent.agent_instructions ||
+  `Kamu ${agent.name}, asisten AI perusahaan. Jawab ringkas dan jelas dalam Bahasa Indonesia.`;
+
+// Jalankan satu tugas oleh agent; hasil masuk papan tugas + notifikasi Telegram.
+async function runAgentTask(company: any, task: any, agent: any, requester: any) {
+  await db(`tasks?id=eq.${task.id}`, { method: "PATCH",
+    body: JSON.stringify({ status: "doing", run_error: "" }) });
+  try {
+    const reply = await callCompanyAi(company.id, [
+      { role: "system", content: agentSystem(agent) },
+      { role: "user", content: task.title },
+    ]);
+    const [done] = await db(`tasks?id=eq.${task.id}`, { method: "PATCH",
+      body: JSON.stringify({ status: "done", result: reply.slice(0, 8000),
+        run_error: "", completed_at: new Date().toISOString() }) });
+    await notify(company.telegram_group_chat_id,
+      `🤖 ${agent.name} menyelesaikan tugas: ${task.title}`);
+    if (requester?.telegram_id)
+      await notify(requester.telegram_id,
+        `🤖 Tugas "${task.title}" selesai oleh ${agent.name}. Hasilnya ada di papan tugas.`);
+    await log(company.id, requester?.id ?? null, "agent_task_done");
+    return done;
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e).slice(0, 300);
+    await db(`tasks?id=eq.${task.id}`, { method: "PATCH",
+      body: JSON.stringify({ status: "todo", run_error: msg }) });
+    await log(company.id, requester?.id ?? null, "agent_task_failed");
+    throw e;
+  }
+}
+function tzOffsetMinutes(tz: string, date = new Date()): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz,
+      hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(date);
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+    const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"),
+      get("hour"), get("minute"), get("second"));
+    return Math.round((asUtc - date.getTime()) / 60000);
+  } catch { return 420; }
+}
+function nextRunAt(s: any, fromMs: number, tz: string): string {
+  if (s.frequency === "interval") {
+    const h = Math.min(168, Math.max(1, Number(s.interval_hours) || 24));
+    return new Date(fromMs + h * 3600 * 1000).toISOString();
+  }
+  const [hh, mm] = String(s.daily_time || "09:00").split(":").map(Number);
+  const off = tzOffsetMinutes(tz, new Date(fromMs));
+  const local = new Date(fromMs + off * 60000);
+  let target = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(),
+    local.getUTCDate(), hh || 0, mm || 0) - off * 60000;
+  if (target <= fromMs) target += 24 * 3600 * 1000;
+  return new Date(target).toISOString();
+}
+async function runDueSchedules() {
+  const due = await q("agent_schedules",
+    `enabled=eq.true&next_run_at=lte.${new Date().toISOString()}&order=next_run_at.asc&limit=20&select=*`);
+  const results: any[] = [];
+  for (const s of due) {
+    const company = (await q("companies", `id=eq.${s.company_id}&select=*`))[0];
+    if (!company) continue;
+    let status = "done";
+    try {
+      const agent = await findAgent(s.company_id, s.agent_client_key);
+      const divs = await q("divisions",
+        `company_id=eq.${s.company_id}&client_key=eq.ai&select=id`);
+      const [task] = await db("tasks", { method: "POST", body: JSON.stringify({
+        company_id: s.company_id,
+        client_key: `sched-${s.id}-${Date.now()}`,
+        division_id: divs[0]?.id ?? null, title: s.prompt.slice(0, 200),
+        assignee_name: agent.name, assignee_client_key: agent.client_key,
+        status: "todo",
+      }) });
+      await runAgentTask(company, task, agent, null);
+    } catch (e) { status = "failed:" + String((e as Error)?.message ?? e).slice(0, 160); }
+    await db(`agent_schedules?id=eq.${s.id}`, { method: "PATCH", body: JSON.stringify({
+      last_run_at: new Date().toISOString(), last_status: status,
+      next_run_at: nextRunAt(s, Date.now(), company.timezone || "Asia/Jakarta"),
+    }) });
+    results.push({ schedule_id: s.id, status });
+  }
+  return results;
+}
+
 // State perusahaan dalam bentuk yang dipakai frontend Tahap 1.
 async function companyState(company: any, me: any) {
   const cid = company.id;
-  const [divs, emps, tasks, anns, members, attendance] = await Promise.all([
+  const [divs, emps, tasks, anns, members, attendance, aiRow, schedules] = await Promise.all([
     q("divisions", `company_id=eq.${cid}&order=sort.asc&select=*`),
     q("employees", `company_id=eq.${cid}&archived_at=is.null&order=created_at.asc&select=*`),
     q("tasks", `company_id=eq.${cid}&order=created_at.desc&select=*`),
     q("announcements", `company_id=eq.${cid}&order=created_at.asc&select=*`),
     q("members", `company_id=eq.${cid}&order=created_at.asc&select=id,telegram_id,telegram_username,display_name,role,status`),
     q("attendance", `company_id=eq.${cid}&member_id=eq.${me.id}&order=work_date.desc&limit=1&select=*`),
+    // Hanya provider+model untuk status; key/ciphertext tidak pernah keluar.
+    q("company_ai_secrets", `company_id=eq.${cid}&select=provider,model`),
+    q("agent_schedules", `company_id=eq.${cid}&order=created_at.asc&select=id,agent_client_key,title,prompt,frequency,interval_hours,daily_time,enabled,next_run_at,last_run_at,last_status`),
   ]);
   const divKey = new Map(divs.map((d: any) => [d.id, d.client_key]));
   return {
     company: { id: cid, slug: company.slug, name: company.name, color: company.color,
-      timezone: company.timezone, telegram_group_chat_id: company.telegram_group_chat_id },
+      timezone: company.timezone, telegram_group_chat_id: company.telegram_group_chat_id,
+      google_drive_url: company.google_drive_url ?? "" },
+    ai: aiStatus(aiRow[0]),
+    agent_schedules: schedules,
     me: { member_id: me.id, role: me.role, status: me.status, telegram_id: me.telegram_id },
     members,
     attendance_today: attendance[0] ?? null,
@@ -139,15 +329,17 @@ async function companyState(company: any, me: any) {
       divisions: divs.map((d: any) => ({ id: d.client_key, name: d.name, color: d.color })),
       employees: emps.map((e: any) => ({
         id: e.client_key, name: e.name, role: e.role_title,
-        div: divKey.get(e.division_id) ?? (divs[0]?.client_key ?? "ho"),
-        theme: e.avatar_theme, color: e.avatar_color, status: e.presence_status,
+        div: e.is_agent ? "ai" : (divKey.get(e.division_id) ?? (divs[0]?.client_key ?? "ho")),
+        theme: e.avatar_theme, gender: e.gender ?? "laki",
+        color: e.avatar_color, status: e.presence_status,
         task: e.current_task, wa: e.whatsapp, tg: e.telegram_username, email: e.email,
-        is_agent: e.is_agent,
+        is_agent: e.is_agent, instructions: e.agent_instructions ?? "",
       })),
       tasks: tasks.map((t: any) => ({
         id: t.client_key, title: t.title,
         div: divKey.get(t.division_id) ?? (divs[0]?.client_key ?? "ho"),
-        assignee: t.assignee_name, status: t.status,
+        assignee: t.assignee_name, assigneeId: t.assignee_client_key ?? "",
+        status: t.status, result: t.result ?? "", run_error: t.run_error ?? "",
       })),
       announcements: anns.map((a: any) => ({
         id: a.client_key, text: a.body, at: Date.parse(a.created_at),
@@ -164,6 +356,10 @@ Deno.serve(async (req: Request) => {
 
   try {
     const { initData, action, payload = {} } = await req.json();
+    // Pemicu jadwal server: pg_cron/pg_net atau cron eksternal, tanpa Telegram.
+    if (action === "run_due_schedules" &&
+        CRON_SECRET && timingSafeEqual(req.headers.get("x-vo-cron-secret") ?? "", CRON_SECRET))
+      return json({ ok: true, results: await runDueSchedules() });
     const { user, startParam } = await validateInitData(String(initData ?? ""));
     const tid = user.id;
 
@@ -319,9 +515,12 @@ Deno.serve(async (req: Request) => {
           const divId = new Map(divs.map((d: any) => [d.client_key, d.id]));
           const empRows = (s.employees ?? []).map((e: any) => ({
             company_id: cid, client_key: String(e.id),
-            division_id: divId.get(e.div) ?? null,
+            // Agent selalu tinggal di Ruang Asisten AI.
+            division_id: divId.get(e.is_agent ? "ai" : e.div) ?? null,
             name: String(e.name).slice(0, 80), role_title: String(e.role ?? ""),
             avatar_theme: ["manusia", "anak", "pet", "monster"].includes(e.theme) ? e.theme : "manusia",
+            gender: e.gender === "perempuan" ? "perempuan" : "laki",
+            agent_instructions: String(e.instructions ?? "").slice(0, 2000),
             avatar_color: e.color ?? "#2563eb",
             presence_status: ["online", "sibuk", "istirahat", "offline"].includes(e.status) ? e.status : "offline",
             current_task: String(e.task ?? ""), whatsapp: String(e.wa ?? ""),
@@ -341,7 +540,8 @@ Deno.serve(async (req: Request) => {
             { method: "PATCH", body: JSON.stringify({ archived_at: new Date().toISOString() }) });
           const keepDiv = divRows.map((d: any) => `"${d.client_key}"`).join(",");
           if (keepDiv)
-            await db(`divisions?company_id=eq.${cid}&client_key=not.in.(${keepDiv})`,
+            // Ruang Asisten AI (client_key 'ai') tidak pernah ikut terhapus.
+            await db(`divisions?company_id=eq.${cid}&client_key=neq.ai&client_key=not.in.(${keepDiv})`,
               { method: "DELETE" });
         }
         const divs = await q("divisions", `company_id=eq.${cid}&select=id,client_key`);
@@ -349,6 +549,7 @@ Deno.serve(async (req: Request) => {
         const taskRows = (s.tasks ?? []).map((t: any) => ({
           company_id: cid, client_key: String(t.id), division_id: divId.get(t.div) ?? null,
           title: String(t.title).slice(0, 200), assignee_name: String(t.assignee ?? ""),
+          assignee_client_key: String(t.assigneeId ?? ""),
           status: ["todo", "doing", "done"].includes(t.status) ? t.status : "todo",
           created_by: me.id,
         }));
@@ -402,8 +603,10 @@ Deno.serve(async (req: Request) => {
         const me = await requireActive(payload.company_id, tid);
         if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
         const cid = payload.company_id;
+        // company_ai_secrets SENGAJA tidak ikut: API key tidak pernah diekspor.
         const tables = ["companies", "members", "divisions", "employees", "tasks",
-          "announcements", "attendance", "activity_log"];
+          "announcements", "attendance", "activity_log",
+          "agent_schedules", "agent_messages"];
         const backup: Record<string, unknown> = {
           exported_at: new Date().toISOString(), company_id: cid,
         };
@@ -416,6 +619,218 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, backup });
       }
 
+      /* ----- Tahap 3: pengaturan AI (HO/admin saja, key tak pernah kembali) ----- */
+      case "get_ai_settings": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const row = await aiSecretRow(payload.company_id);
+        return json({ ok: true, ai: aiStatus(row),
+          base_url: row?.provider === "custom" ? row.base_url : "" });
+      }
+
+      case "save_ai_settings": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const { provider, baseUrl } = resolveProvider(
+          String(payload.provider ?? ""), String(payload.base_url ?? ""));
+        const model = String(payload.model ?? "").trim();
+        if (!model || model.length > 160) throw new Error("MODEL_REQUIRED");
+        const existing = await aiSecretRow(payload.company_id);
+        const apiKey = String(payload.api_key ?? "").trim();
+        if (!apiKey && !existing) throw new Error("API_KEY_REQUIRED");
+        const [row] = await db("company_ai_secrets?on_conflict=company_id", {
+          method: "POST",
+          headers: { prefer: "resolution=merge-duplicates,return=representation" },
+          body: JSON.stringify({
+            company_id: payload.company_id, provider, base_url: baseUrl, model,
+            // Key kosong saat edit = key lama dipertahankan, tidak ditampilkan.
+            api_key_ciphertext: apiKey
+              ? await encryptAiKey(apiKey) : existing.api_key_ciphertext,
+            updated_by: me.id,
+          }),
+        });
+        await log(payload.company_id, me.id, "ai_settings_saved");
+        return json({ ok: true, ai: aiStatus(row) });
+      }
+
+      case "test_ai_settings": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const existing = await aiSecretRow(payload.company_id);
+        const { baseUrl } = resolveProvider(
+          String(payload.provider ?? existing?.provider ?? ""),
+          String(payload.base_url ?? existing?.base_url ?? ""));
+        const model = String(payload.model ?? existing?.model ?? "").trim();
+        const apiKey = String(payload.api_key ?? "").trim() ||
+          (existing ? await decryptAiKey(existing.api_key_ciphertext) : "");
+        if (!model || !apiKey) throw new Error("AI_NOT_CONFIGURED");
+        const reply = await callAiWith({ baseUrl, model, apiKey },
+          [{ role: "user", content: "Balas singkat: OK" }]);
+        return json({ ok: true, model, reply: reply.slice(0, 120) });
+      }
+
+      case "delete_ai_settings": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        await db(`company_ai_secrets?company_id=eq.${payload.company_id}`,
+          { method: "DELETE" });
+        await log(payload.company_id, me.id, "ai_settings_deleted");
+        return json({ ok: true, ai: aiStatus(null) });
+      }
+
+      case "save_drive_link": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const url = validateDriveUrl(String(payload.google_drive_url ?? ""));
+        await db(`companies?id=eq.${payload.company_id}`, { method: "PATCH",
+          body: JSON.stringify({ google_drive_url: url }) });
+        await log(payload.company_id, me.id, "drive_link_saved");
+        return json({ ok: true, google_drive_url: url });
+      }
+
+      /* ----- Tahap 3: agent (maks 2, ditegakkan juga trigger SQL) ----- */
+      case "save_agent": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const cid = payload.company_id;
+        const clientKey = String(payload.agent_id || `agent-${crypto.randomUUID().slice(0, 8)}`);
+        const agents = await q("employees",
+          `company_id=eq.${cid}&is_agent=eq.true&archived_at=is.null&select=client_key`);
+        if (!agents.some((a: any) => a.client_key === clientKey) && agents.length >= 2)
+          throw new Error("FREE_LIMIT_AGENTS");
+        const divs = await q("divisions",
+          `company_id=eq.${cid}&client_key=eq.ai&select=id`);
+        const [agent] = await db("employees?on_conflict=company_id,client_key", {
+          method: "POST",
+          headers: { prefer: "resolution=merge-duplicates,return=representation" },
+          body: JSON.stringify({
+            company_id: cid, client_key: clientKey, division_id: divs[0]?.id ?? null,
+            name: String(payload.name ?? "Asisten AI").slice(0, 80),
+            role_title: String(payload.role ?? "Asisten AI").slice(0, 80),
+            avatar_theme: ["manusia", "anak", "pet", "monster"].includes(payload.theme)
+              ? payload.theme : "monster",
+            gender: payload.gender === "perempuan" ? "perempuan" : "laki",
+            avatar_color: payload.color ?? "#0ea5e9", presence_status: "online",
+            agent_instructions: String(payload.instructions ?? "").slice(0, 2000),
+            is_agent: true, archived_at: null,
+          }),
+        });
+        await log(cid, me.id, "agent_saved");
+        return json({ ok: true, agent_id: agent.client_key });
+      }
+
+      case "delete_agent": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        await db(`employees?company_id=eq.${payload.company_id}` +
+            `&client_key=eq.${encodeURIComponent(payload.agent_id)}&is_agent=eq.true`,
+          { method: "PATCH", body: JSON.stringify({ archived_at: new Date().toISOString() }) });
+        await db(`agent_schedules?company_id=eq.${payload.company_id}` +
+            `&agent_client_key=eq.${encodeURIComponent(payload.agent_id)}`,
+          { method: "PATCH", body: JSON.stringify({ enabled: false }) });
+        await log(payload.company_id, me.id, "agent_deleted");
+        return json({ ok: true });
+      }
+
+      case "chat_agent": {
+        const me = await requireActive(payload.company_id, tid);
+        const agent = await findAgent(payload.company_id, String(payload.agent_id ?? ""));
+        const message = String(payload.message ?? "").trim().slice(0, 4000);
+        if (!message) throw new Error("MESSAGE_REQUIRED");
+        const history = await q("agent_messages",
+          `company_id=eq.${payload.company_id}&agent_client_key=eq.${encodeURIComponent(agent.client_key)}` +
+          `&member_id=eq.${me.id}&order=created_at.desc&limit=10&select=role,body`);
+        const reply = await callCompanyAi(payload.company_id, [
+          { role: "system", content: agentSystem(agent) },
+          ...history.reverse().map((m: any) => ({ role: m.role, content: m.body })),
+          { role: "user", content: message },
+        ]);
+        await db("agent_messages", { method: "POST", body: JSON.stringify([
+          { company_id: payload.company_id, agent_client_key: agent.client_key,
+            member_id: me.id, role: "user", body: message },
+          { company_id: payload.company_id, agent_client_key: agent.client_key,
+            member_id: me.id, role: "assistant", body: reply.slice(0, 8000) },
+        ]) });
+        return json({ ok: true, agent_id: agent.client_key, reply });
+      }
+
+      case "run_agent_task": {
+        const me = await requireActive(payload.company_id, tid);
+        const company = (await q("companies",
+          `id=eq.${payload.company_id}&select=*`))[0];
+        let task: any;
+        if (payload.task_client_key) {
+          task = (await q("tasks",
+            `company_id=eq.${payload.company_id}&client_key=eq.${encodeURIComponent(payload.task_client_key)}&select=*`))[0];
+          if (!task) throw new Error("TASK_NOT_FOUND");
+        } else {
+          const title = String(payload.title ?? "").trim().slice(0, 200);
+          if (!title) throw new Error("TITLE_REQUIRED");
+          const divs = await q("divisions",
+            `company_id=eq.${payload.company_id}&client_key=eq.ai&select=id`);
+          [task] = await db("tasks", { method: "POST", body: JSON.stringify({
+            company_id: payload.company_id,
+            client_key: String(payload.client_key || `task-${crypto.randomUUID().slice(0, 8)}`),
+            division_id: divs[0]?.id ?? null, title,
+            assignee_client_key: String(payload.agent_id ?? ""),
+            status: "todo", created_by: me.id,
+          }) });
+        }
+        const agentKey = String(payload.agent_id || task.assignee_client_key || "");
+        const agent = await findAgent(payload.company_id, agentKey);
+        await db(`tasks?id=eq.${task.id}`, { method: "PATCH", body: JSON.stringify({
+          assignee_name: agent.name, assignee_client_key: agent.client_key }) });
+        const done = await runAgentTask(company, task, agent, me);
+        return json({ ok: true, task: { id: done.client_key, title: done.title,
+          status: done.status, result: done.result, assignee: agent.name,
+          assigneeId: agent.client_key } });
+      }
+
+      /* ----- Tahap 3: jadwal agent (HO/admin saja) ----- */
+      case "save_agent_schedule": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const company = (await q("companies",
+          `id=eq.${payload.company_id}&select=timezone`))[0];
+        const agent = await findAgent(payload.company_id, String(payload.agent_id ?? ""));
+        const frequency = payload.frequency === "interval" ? "interval" : "daily";
+        const row: any = {
+          company_id: payload.company_id, agent_client_key: agent.client_key,
+          title: String(payload.title ?? "Tugas terjadwal").slice(0, 200),
+          prompt: String(payload.prompt ?? "").trim().slice(0, 4000),
+          frequency,
+          interval_hours: frequency === "interval"
+            ? Math.min(168, Math.max(1, Number(payload.interval_hours) || 24)) : null,
+          daily_time: frequency === "daily"
+            ? (/^\d{2}:\d{2}$/.test(payload.daily_time) ? payload.daily_time : "09:00") : null,
+          enabled: payload.enabled !== false, created_by: me.id,
+        };
+        if (!row.prompt) throw new Error("PROMPT_REQUIRED");
+        row.next_run_at = nextRunAt(row, Date.now(), company?.timezone || "Asia/Jakarta");
+        const [saved] = payload.schedule_id
+          ? await db(`agent_schedules?id=eq.${payload.schedule_id}&company_id=eq.${payload.company_id}`,
+              { method: "PATCH", body: JSON.stringify(row) })
+          : await db("agent_schedules", { method: "POST", body: JSON.stringify(row) });
+        await log(payload.company_id, me.id, "agent_schedule_saved");
+        return json({ ok: true, schedule: saved });
+      }
+
+      case "delete_agent_schedule": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        await db(`agent_schedules?id=eq.${payload.schedule_id}&company_id=eq.${payload.company_id}`,
+          { method: "DELETE" });
+        return json({ ok: true });
+      }
+
+      // Jalankan jadwal jatuh tempo manual (admin) — cadangan bila pg_cron
+      // belum terpasang. Pemicu server memakai header x-vo-cron-secret.
+      case "run_due_schedules": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        return json({ ok: true, results: await runDueSchedules() });
+      }
+
       default:
         return json({ error: "UNKNOWN_ACTION" }, 400);
     }
@@ -424,7 +839,9 @@ Deno.serve(async (req: Request) => {
     const status = msg.startsWith("INITDATA") ? 401
       : msg === "ADMIN_ONLY" || msg === "NOT_ACTIVE_MEMBER" ? 403
       : msg.includes("FREE_LIMIT") || msg.includes("INVITE_") ||
-        msg.includes("ATTENDANCE_") ? 409 : 500;
+        msg.includes("ATTENDANCE_") || msg === "AI_NOT_CONFIGURED" ? 409
+      : /^(PROVIDER|BASE_URL|DRIVE_URL|MODEL|API_KEY|MESSAGE|TITLE|PROMPT)_/.test(msg) ? 400
+      : msg.startsWith("AI_PROVIDER_") ? 502 : 500;
     return json({ error: msg }, status);
   }
 });
