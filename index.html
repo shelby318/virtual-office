@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Virtual Office</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏢</text></svg>">
+<style>
+  :root{
+    --accent:#2563eb; --accent-soft:#dbeafe; --bg:#f4f7fb; --panel:#ffffff;
+    --text:#17233b; --muted:#64748b; --border:#dbe3ef; --ok:#16a34a;
+    --warn:#d97706; --bad:#dc2626; --shadow:0 10px 30px rgba(15,35,75,.12);
+    --radius:16px;
+  }
+  body.dark{
+    --bg:#0d1526; --panel:#16213a; --text:#e8eefc; --muted:#9fb0cf;
+    --border:#2a3a5f; --accent-soft:#1e335f; --shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100dvh;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:20}
+  .logo{width:44px;height:44px;border-radius:12px;background:var(--accent);color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;letter-spacing:.5px}
+  .head-text{min-width:0;flex:1}
+  .head-text h1{margin:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .head-text p{margin:1px 0 0;font-size:12px;color:var(--muted)}
+  .head-btns{display:flex;gap:8px}
+  button{font:inherit;cursor:pointer;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:10px;padding:8px 12px;font-size:14px}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.danger{color:var(--bad)}
+  button.small{padding:5px 9px;font-size:12.5px;border-radius:8px}
+  main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:14px;padding:14px;max-width:1500px;width:100%;margin:0 auto}
+  #stage-wrap{position:sticky;top:78px;align-self:start;height:min(760px,calc(100dvh - 104px));border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);background:#eaf2fb;min-height:420px}
+  body.dark #stage-wrap{background:#101c33}
+  #stage{position:absolute;inset:0}
+  #stage canvas{display:block}
+  .stage-hint{position:absolute;left:10px;bottom:10px;background:rgba(10,20,40,.55);color:#fff;font-size:12px;padding:6px 10px;border-radius:999px;pointer-events:none;max-width:calc(100% - 20px)}
+  .stage-badge{position:absolute;right:10px;top:10px;background:var(--panel);color:var(--text);font-size:12px;padding:6px 10px;border-radius:999px;box-shadow:var(--shadow)}
+  aside{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;min-height:420px}
+  nav.tabs{display:flex;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs button{flex:1;border:none;border-radius:0;padding:12px 6px;font-size:13.5px;background:transparent;color:var(--muted);white-space:nowrap;border-bottom:3px solid transparent}
+  nav.tabs button.active{color:var(--accent);font-weight:700;border-bottom-color:var(--accent)}
+  .tab-page{display:none;padding:14px;overflow-y:auto;flex:1}
+  .tab-page.active{display:block}
+  .tab-page h2{margin:0 0 10px;font-size:16px}
+  .row{display:flex;gap:8px;align-items:center}
+  .row.wrap{flex-wrap:wrap}
+  .grow{flex:1;min-width:0}
+  input,select,textarea{font:inherit;width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text);font-size:14px}
+  label{font-size:12.5px;color:var(--muted);display:block;margin:10px 0 4px}
+  .card{border:1px solid var(--border);border-radius:12px;padding:11px 12px;margin-bottom:10px;background:var(--panel)}
+  .card .title{font-weight:700;font-size:14.5px}
+  .muted{color:var(--muted);font-size:12.5px}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+  .dot.online{background:var(--ok)} .dot.sibuk{background:var(--bad)}
+  .dot.istirahat{background:var(--warn)} .dot.offline{background:#94a3b8}
+  .chip{display:inline-block;background:var(--accent-soft);color:var(--text);border-radius:999px;padding:2px 9px;font-size:11.5px;margin:2px 2px 2px 0}
+  .emp-head{display:flex;gap:10px;align-items:center}
+  .emp-ava{width:40px;height:40px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;font-weight:700}
+  .task-done .title{text-decoration:line-through;color:var(--muted)}
+  .status-btn{min-width:86px}
+  #chat-log{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  .msg{max-width:88%;padding:8px 11px;border-radius:14px;background:var(--accent-soft);font-size:14px;align-self:flex-start}
+  .msg .who{font-size:11.5px;font-weight:700;color:var(--accent)}
+  body.dark .msg .who{color:#93c5fd}
+  .swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .swatch{width:34px;height:34px;border-radius:50%;border:3px solid transparent;padding:0}
+  .swatch.sel{border-color:var(--text)}
+  .hidden{display:none !important}
+  #detail{position:fixed;inset:0;background:rgba(8,15,30,.5);display:none;align-items:flex-end;justify-content:center;z-index:50}
+  #detail.open{display:flex}
+  .sheet{background:var(--panel);color:var(--text);width:100%;max-width:460px;border-radius:20px 20px 0 0;padding:20px;box-shadow:var(--shadow);max-height:88dvh;overflow-y:auto}
+  @media(min-width:700px){#detail{align-items:center}.sheet{border-radius:20px}}
+  .sheet h2{margin:6px 0 2px;font-size:20px}
+  .contact-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:14px 0}
+  .contact-row a{text-align:center;text-decoration:none;padding:11px 4px;border-radius:11px;font-weight:700;font-size:13.5px;color:#fff}
+  .c-wa{background:#22c55e}.c-tg{background:#229ed9}.c-mail{background:#64748b}
+  .kv{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:14px}
+  .kv span:first-child{color:var(--muted)}
+  .kv span:last-child{text-align:right;word-break:break-word}
+  #guide{position:fixed;inset:0;background:rgba(8,15,30,.55);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+  #guide.open{display:flex}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#17233b;color:#fff;padding:10px 16px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;z-index:70;max-width:92vw;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .form-box{border:1px dashed var(--accent);border-radius:12px;padding:12px;margin-bottom:12px}
+  @media(max-width:900px){
+    main{grid-template-columns:1fr;padding:10px;gap:10px}
+    #stage-wrap{position:relative;top:0;min-height:0;height:47dvh}
+    aside{min-height:0}
+    .tab-page{overflow:visible}
+    header{padding:8px 12px}
+    .head-text h1{font-size:16px}
+  }
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<header>
+  <div class="logo" id="logo">VO</div>
+  <div class="head-text">
+    <h1 id="company-name">Virtual Office</h1>
+    <p id="company-sub">Kantor virtual perusahaan</p>
+  </div>
+  <div class="head-btns">
+    <button id="btn-lang" title="Language">EN</button>
+    <button id="btn-dark" title="Mode terang/gelap">🌙</button>
+  </div>
+</header>
+
+<main>
+  <section id="stage-wrap">
+    <div id="stage"></div>
+    <div class="stage-badge" id="online-badge"></div>
+    <div class="stage-hint" data-i18n="hint">Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail</div>
+  </section>
+
+  <aside>
+    <nav class="tabs" id="tabs">
+      <button data-tab="karyawan" class="active" data-i18n="tabEmp">Karyawan</button>
+      <button data-tab="tugas" data-i18n="tabTask">Tugas</button>
+      <button data-tab="pengumuman" data-i18n="tabAnn">Pengumuman</button>
+      <button data-tab="chat" data-i18n="tabChat">Chat</button>
+      <button data-tab="pengaturan" data-i18n="tabSet">Pengaturan</button>
+    </nav>
+
+    <!-- KARYAWAN -->
+    <div class="tab-page active" id="page-karyawan">
+      <div class="row"><h2 class="grow" data-i18n="empTitle">Karyawan &amp; Divisi</h2>
+        <button class="primary small" id="btn-add-emp" data-i18n="addEmp">+ Karyawan</button>
+        <button class="small" id="btn-add-div" data-i18n="addDiv">+ Divisi</button></div>
+
+      <form id="emp-form" class="form-box hidden">
+        <div class="title" id="emp-form-title" style="font-weight:700"></div>
+        <input type="hidden" id="f-id">
+        <label data-i18n="fName">Nama</label><input id="f-name" required maxlength="40">
+        <label data-i18n="fRole">Jabatan</label><input id="f-role" maxlength="40">
+        <label data-i18n="fDiv">Divisi</label><select id="f-div"></select>
+        <label data-i18n="fTheme">Tema avatar</label>
+        <select id="f-theme">
+          <option value="manusia">🧑 Manusia</option>
+          <option value="anak">🧒 Anak kecil</option>
+          <option value="pet">🐱 Pet</option>
+          <option value="monster">👾 Monster lucu</option>
+        </select>
+        <label data-i18n="fColor">Warna pakaian/avatar</label><input type="color" id="f-color" value="#2563eb" style="height:42px;padding:4px">
+        <label data-i18n="fStatus">Status</label>
+        <select id="f-status">
+          <option value="online">Online</option><option value="sibuk">Sibuk</option>
+          <option value="istirahat">Istirahat</option><option value="offline">Offline</option>
+        </select>
+        <label data-i18n="fTask">Tugas saat ini</label><input id="f-task" maxlength="80">
+        <label>WhatsApp</label><input id="f-wa" inputmode="tel" placeholder="62812xxxxxxx" maxlength="20">
+        <label>Username Telegram</label><input id="f-tg" placeholder="username" maxlength="40">
+        <label>Email</label><input id="f-email" type="email" maxlength="60">
+        <p class="muted" data-i18n="privacyNote">WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.</p>
+        <div class="row"><button type="submit" class="primary grow" data-i18n="save">Simpan</button>
+        <button type="button" id="emp-cancel" data-i18n="cancel">Batal</button></div>
+      </form>
+
+      <form id="div-form" class="form-box hidden">
+        <div style="font-weight:700" id="div-form-title"></div>
+        <input type="hidden" id="d-id">
+        <label data-i18n="divName">Nama divisi</label><input id="d-name" required maxlength="40">
+        <label data-i18n="fColor">Warna</label><input type="color" id="d-color" value="#0ea5e9" style="height:42px;padding:4px">
+        <div class="row" style="margin-top:12px"><button type="submit" class="primary grow" data-i18n="save">Simpan</button>
+        <button type="button" id="div-cancel" data-i18n="cancel">Batal</button></div>
+      </form>
+
+      <div id="div-list"></div>
+      <div id="emp-list"></div>
+    </div>
+
+    <!-- TUGAS -->
+    <div class="tab-page" id="page-tugas">
+      <h2 data-i18n="taskTitle">Papan Tugas</h2>
+      <label data-i18n="fDiv">Divisi</label><select id="task-div-filter"></select>
+      <label data-i18n="search">Cari tugas</label><input id="task-search" placeholder="…">
+      <form id="task-form">
+        <label data-i18n="newTask">Tugas baru</label>
+        <div class="row"><input id="task-title" class="grow" required maxlength="90" placeholder="Judul tugas">
+        <button class="primary" type="submit" data-i18n="add">Tambah</button></div>
+        <label data-i18n="assignee">Ditugaskan ke</label><select id="task-assignee"></select>
+      </form>
+      <div id="task-list" style="margin-top:14px"></div>
+    </div>
+
+    <!-- PENGUMUMAN -->
+    <div class="tab-page" id="page-pengumuman">
+      <h2 data-i18n="annTitle">Papan Pengumuman</h2>
+      <form id="ann-form">
+        <label data-i18n="annNew">Pengumuman baru</label>
+        <textarea id="ann-text" rows="3" required maxlength="300"></textarea>
+        <button class="primary" type="submit" style="margin-top:8px;width:100%" data-i18n="annPost">Pasang Pengumuman</button>
+      </form>
+      <div id="ann-list" style="margin-top:14px"></div>
+    </div>
+
+    <!-- CHAT -->
+    <div class="tab-page" id="page-chat">
+      <h2 data-i18n="chatTitle">Chat Umum Kantor</h2>
+      <div id="chat-log"></div>
+      <form id="chat-form">
+        <label data-i18n="chatAs">Kirim sebagai</label><select id="chat-sender"></select>
+        <label data-i18n="chatMention">Sebut karyawan (avatarnya akan menghampiri)</label><select id="chat-mention"></select>
+        <label data-i18n="chatMsg">Pesan</label>
+        <div class="row"><input id="chat-text" class="grow" required maxlength="160" placeholder="Tulis pesan…">
+        <button class="primary" type="submit" data-i18n="send">Kirim</button></div>
+      </form>
+    </div>
+
+    <!-- PENGATURAN -->
+    <div class="tab-page" id="page-pengaturan">
+      <h2 data-i18n="setTitle">Pengaturan Perusahaan</h2>
+      <label data-i18n="compName">Nama perusahaan</label><input id="set-company" maxlength="50">
+      <label data-i18n="compColor">Warna tema perusahaan</label>
+      <div class="swatches" id="swatches"></div>
+      <input type="color" id="set-color" style="height:42px;padding:4px;margin-top:8px">
+      <label data-i18n="quality">Kualitas tampilan</label>
+      <select id="set-quality">
+        <option value="tinggi" data-i18n="qHigh">Tinggi</option>
+        <option value="ringan" data-i18n="qLow">Ringan (HP lemah)</option>
+      </select>
+      <label data-i18n="language">Bahasa</label>
+      <select id="set-lang"><option value="id">Indonesia</option><option value="en">English</option></select>
+      <div style="height:16px"></div>
+      <div class="row wrap">
+        <button id="btn-export" data-i18n="export">⬇ Ekspor JSON</button>
+        <button id="btn-import" data-i18n="import">⬆ Impor JSON</button>
+        <input type="file" id="import-file" accept="application/json,.json" class="hidden">
+        <button id="btn-reset" class="danger" data-i18n="reset">Atur Ulang Demo</button>
+      </div>
+      <p class="muted" data-i18n="saveNote">Semua perubahan tersimpan otomatis di perangkat ini (localStorage).</p>
+      <p class="muted" data-i18n="stageNote">Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.</p>
+    </div>
+  </aside>
+</main>
+
+<div id="detail"><div class="sheet" id="detail-sheet"></div></div>
+
+<div id="guide"><div class="sheet">
+  <h2>👋 Virtual Office</h2>
+  <p data-i18n="guideText">Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.</p>
+  <button class="primary" id="guide-ok" style="width:100%" data-i18n="guideOk">Mulai</button>
+</div></div>
+
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------- Data ---------- */
+const KEY='virtual-office-v1';
+const uid=()=>Math.random().toString(36).slice(2,9);
+function defaultState(){return {
+  company:'Nusantara Kreatif', color:'#2563eb', dark:false, lang:'id', quality:'tinggi', guided:false,
+  divisions:[
+    {id:'ho',name:'Head Office',color:'#2563eb'},
+    {id:'mkt',name:'Marketing',color:'#f59e0b'},
+    {id:'med',name:'Medsos Team',color:'#ec4899'}],
+  employees:[
+    {id:uid(),name:'Raka Pradana',role:'Head Office',div:'ho',theme:'manusia',color:'#2563eb',status:'online',task:'Memimpin rapat pagi',wa:'6281200000001',tg:'raka_contoh',email:'raka@contoh.id'},
+    {id:uid(),name:'Sinta Dewi',role:'Marketing Lead',div:'mkt',theme:'manusia',color:'#f59e0b',status:'online',task:'Menyiapkan kampanye bulan ini',wa:'6281200000002',tg:'sinta_contoh',email:'sinta@contoh.id'},
+    {id:uid(),name:'Bimo Kecil',role:'Marketing Staff',div:'mkt',theme:'anak',color:'#22c55e',status:'sibuk',task:'Membuat daftar calon pelanggan',wa:'6281200000003',tg:'bimo_contoh',email:'bimo@contoh.id'},
+    {id:uid(),name:'Mochi',role:'Maskot Marketing',div:'mkt',theme:'pet',color:'#f97316',status:'istirahat',task:'Menemani tim marketing',wa:'',tg:'',email:''},
+    {id:uid(),name:'Laras Ayu',role:'Content Creator',div:'med',theme:'manusia',color:'#ec4899',status:'online',task:'Mengedit video pendek',wa:'6281200000004',tg:'laras_contoh',email:'laras@contoh.id'},
+    {id:uid(),name:'Gogo',role:'Admin Medsos',div:'med',theme:'monster',color:'#8b5cf6',status:'online',task:'Membalas komentar penonton',wa:'6281200000005',tg:'gogo_contoh',email:'gogo@contoh.id'},
+    {id:uid(),name:'Tania Putri',role:'Designer',div:'med',theme:'anak',color:'#06b6d4',status:'offline',task:'Membuat thumbnail',wa:'6281200000006',tg:'tania_contoh',email:'tania@contoh.id'}],
+  tasks:[
+    {id:uid(),title:'Susun rencana kampanye minggu ini',div:'mkt',assignee:'Sinta Dewi',status:'doing'},
+    {id:uid(),title:'Upload 3 video pendek',div:'med',assignee:'Laras Ayu',status:'todo'},
+    {id:uid(),title:'Laporan mingguan perusahaan',div:'ho',assignee:'Raka Pradana',status:'todo'}],
+  announcements:[{id:uid(),text:'Selamat datang di kantor virtual! Rapat umum setiap Senin pukul 09.00.',at:Date.now()}],
+  chat:[{id:uid(),from:'Raka Pradana',text:'Selamat pagi semua, selamat bekerja!',at:Date.now()}]
+};}
+let S;
+try{ S=JSON.parse(localStorage.getItem(KEY))||defaultState(); }catch(e){ S=defaultState(); }
+if(!S.divisions||!S.employees) S=defaultState();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const divName=id=>(S.divisions.find(d=>d.id===id)||{}).name||'-';
+const empById=id=>S.employees.find(e=>e.id===id);
+
+/* ---------- Bahasa ---------- */
+const L={
+ id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang'},
+ en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 1: single-company demo. Telegram login, multiple companies, and AI agents come in later stages.',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset'}
+};
+const t=k=>(L[S.lang]||L.id)[k]||k;
+function applyLang(){
+  document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});
+  $('company-sub').textContent=t('sub');
+  $('btn-lang').textContent=S.lang==='id'?'EN':'ID';
+  document.documentElement.lang=S.lang;
+}
+let toastTimer;
+function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2200);}
+
+/* ---------- Scene 3D ---------- */
+const wrap=$('stage-wrap'), stage=$('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(46,1,.1,200);
+camera.position.set(0,15,21);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,1.2,0); controls.enableDamping=true; controls.dampingFactor=.08;
+controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=48;
+let userMovedCam=false; controls.addEventListener("start",()=>userMovedCam=true);
+function fitCamera(){ if(userMovedCam)return; const a=(wrap.clientWidth||800)/(wrap.clientHeight||500);
+  const d=a<0.75?33:a<1.1?27:a<1.5?23:20.5;
+  camera.position.set(0,d*0.62,d*0.82); controls.target.set(0,1.1,0.2); }
+scene.add(new THREE.HemisphereLight(0xffffff,0xbcd3f5,1.2));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);
+sun.position.set(8,16,10); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-18;sun.shadow.camera.right=18;sun.shadow.camera.top=18;sun.shadow.camera.bottom=-18;
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xdbeafe,.45); fill.position.set(-10,8,-6); scene.add(fill);
+
+const mat=(c,r=.75)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:.02});
+function box(w,h,d,c,x=0,y=0,z=0,r=.8){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c,r));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;return m;}
+function ball(r,c,x=0,y=0,z=0,sx=1,sy=1,sz=1){const m=new THREE.Mesh(new THREE.SphereGeometry(r,28,22),mat(c,.6));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;return m;}
+function cyl(rt,rb,h,c,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,24),mat(c,.7));m.position.set(x,y,z);m.castShadow=true;return m;}
+function cone(r,h,c,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,24),mat(c,.65));m.position.set(x,y,z);m.castShadow=true;return m;}
+
+function textSprite(text,{size=44,bg='rgba(255,255,255,.94)',fg='#17233b',pad=22,weight=700}={}){
+  const cv=document.createElement('canvas');const cx=cv.getContext('2d');
+  cx.font=`${weight} ${size}px system-ui,sans-serif`;
+  const w=Math.ceil(cx.measureText(text).width)+pad*2; cv.width=w; cv.height=size+pad*1.5;
+  const c2=cv.getContext('2d');
+  c2.fillStyle=bg; const r=26;
+  c2.beginPath(); c2.roundRect(2,2,cv.width-4,cv.height-4,r); c2.fill();
+  c2.font=`${weight} ${size}px system-ui,sans-serif`; c2.fillStyle=fg;
+  c2.textAlign='center'; c2.textBaseline='middle';
+  c2.fillText(text,cv.width/2,cv.height/2+2);
+  const tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
+  const h=.42; sp.scale.set(h*cv.width/cv.height,h,1); sp.renderOrder=10;
+  return sp;
+}
+function bubbleSprite(text){
+  const words=text.split(/\s+/); const lines=[]; let line='';
+  for(const w of words){ if((line+' '+w).trim().length>22&&line){lines.push(line);line=w;} else line=(line+' '+w).trim(); }
+  if(line)lines.push(line);
+  const shown=lines.slice(0,3); if(lines.length>3)shown[2]=shown[2].slice(0,20)+'…';
+  const size=40,pad=24,lh=size*1.25;
+  const cv=document.createElement('canvas');const cx=cv.getContext('2d');
+  cx.font=`600 ${size}px system-ui,sans-serif`;
+  cv.width=Math.ceil(Math.max(...shown.map(s=>cx.measureText(s).width)))+pad*2;
+  cv.height=Math.ceil(lh*shown.length)+pad*1.4;
+  const c2=cv.getContext('2d');
+  c2.fillStyle='rgba(255,255,255,.97)'; c2.strokeStyle='rgba(23,35,59,.18)'; c2.lineWidth=3;
+  c2.beginPath(); c2.roundRect(3,3,cv.width-6,cv.height-6,30); c2.fill(); c2.stroke();
+  c2.beginPath(); c2.moveTo(cv.width/2-16,cv.height-4); c2.lineTo(cv.width/2+16,cv.height-4); c2.lineTo(cv.width/2,cv.height+26); c2.closePath();
+  c2.fillStyle='rgba(255,255,255,.97)'; c2.fill();
+  c2.font=`600 ${size}px system-ui,sans-serif`; c2.fillStyle='#17233b'; c2.textAlign='center'; c2.textBaseline='middle';
+  shown.forEach((s,i)=>c2.fillText(s,cv.width/2,pad*.7+lh*(i+.5)));
+  const tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
+  const h=.34*shown.length+.25; sp.scale.set(h*cv.width/cv.height,h,1); sp.renderOrder=20;
+  return sp;
+}
+
+/* Avatar builders — returns {group, armL, armR, head, tail} */
+function eyes(g,y,z,gap,r=.045){[-gap,gap].forEach(x=>g.add(ball(r,0x1f2937,x,y,z))); }
+function smile(g,y,z,w=.16){const m=new THREE.Mesh(new THREE.TorusGeometry(w,.022,10,24,Math.PI),mat(0x1f2937,.5));m.position.set(0,y,z);m.rotation.z=Math.PI;g.add(m);}
+function cheeks(g,y,z,gap){[-gap,gap].forEach(x=>{const c=ball(.07,0xfda4af,x,y,z,1,.7,.4);c.castShadow=false;g.add(c);});}
+
+function buildHuman(color,kid=false){
+  const g=new THREE.Group(); const s=kid?.72:1;
+  const skin=[0xf2c79b,0xe0ac82,0xc68863,0x8d5a3b][Math.floor(Math.random()*4)];
+  const hair=[0x2b2118,0x111827,0x5b3a1e,0x374151][Math.floor(Math.random()*4)];
+  // legs seated
+  [-.16,.16].forEach(x=>{const leg=cyl(.11,.13,.62,0x334155,x*s,.42*s,.18*s);leg.rotation.x=1.15;g.add(leg);});
+  const body=cyl(.30*s,.38*s,.78*s,color,0,1.02*s,0); g.add(body);
+  const collar=cyl(.20*s,.26*s,.14*s,0xffffff,0,1.40*s,0); g.add(collar);
+  const head=new THREE.Group(); head.position.set(0,1.78*s,0);
+  head.add(ball(.34*s,skin,0,0,0));
+  const hairM=ball(.355*s,hair,0,.09*s,-.05*s,1,.82,1); head.add(hairM);
+  if(kid){const cap=ball(.35*s,color,0,.24*s,-.03*s,1,.48,1);head.add(cap);
+    const brim=cyl(.28*s,.28*s,.045*s,color,0,.25*s,.30*s);brim.scale.z=.65;head.add(brim);}
+  eyes(head,.02*s,.315*s,.12*s,.04*s); smile(head,-.10*s,.32*s,.11*s); cheeks(head,-.06*s,.29*s,.21*s);
+  g.add(head);
+  const mkArm=side=>{const a=new THREE.Group();a.position.set(side*.36*s,1.32*s,0);
+    const upper=cyl(.09*s,.10*s,.52*s,color,0,-.24*s,0);a.add(upper);
+    a.add(ball(.10*s,skin,0,-.54*s,.02*s));a.rotation.x=-.95;a.rotation.z=side*.18;g.add(a);return a;};
+  return {group:g,armL:mkArm(-1),armR:mkArm(1),head};
+}
+function buildPet(color){
+  const g=new THREE.Group();
+  [-.17,.17].forEach(x=>g.add(ball(.16,0xffffff,x,.16,.28,1,.8,1.2))); // paws front
+  g.add(ball(.42,color,0,.55,-.05,1,.95,1.05)); // body
+  g.add(ball(.30,0xffffff,0,.48,.28,1,.9,.55)); // belly
+  const head=new THREE.Group(); head.position.set(0,1.18,.08);
+  head.add(ball(.36,color,0,0,0));
+  [-1,1].forEach(side=>{const ear=cone(.15,.34,color,side*.24,.34,0);ear.rotation.z=-side*.25;head.add(ear);
+    const inner=cone(.08,.20,0xfda4af,side*.24,.32,.06);inner.rotation.z=-side*.25;head.add(inner);});
+  head.add(ball(.17,0xffffff,0,-.13,.27,1.15,.8,.7)); // muzzle
+  head.add(ball(.055,0x1f2937,0,-.06,.42)); // nose
+  eyes(head,.10,.32,.14,.05); cheeks(head,-.05,.30,.24);
+  g.add(head);
+  const mkArm=side=>{const a=new THREE.Group();a.position.set(side*.40,.82,.12);
+    a.add(cyl(.09,.11,.42,color,0,-.18,0));a.add(ball(.11,0xffffff,0,-.42,.03));
+    a.rotation.x=-1.0;a.rotation.z=side*.25;g.add(a);return a;};
+  const tail=new THREE.Group(); tail.position.set(.30,.45,-.38);
+  const tm=cyl(.06,.09,.62,color,0,.26,0); tail.add(tm); tail.add(ball(.10,0xffffff,0,.58,0));
+  tail.rotation.z=-.7; tail.rotation.x=.5; g.add(tail);
+  return {group:g,armL:mkArm(-1),armR:mkArm(1),head,tail};
+}
+function buildMonster(color){
+  const g=new THREE.Group();
+  [-.20,.20].forEach(x=>g.add(ball(.17,color,x,.14,.30,1,.75,1.25))); // feet
+  g.add(ball(.52,color,0,.78,0,1,1.08,.92)); // round body
+  g.add(ball(.36,0xffffff,0,.62,.34,1,1.05,.5)); // belly
+  const head=new THREE.Group(); head.position.set(0,1.52,0);
+  [-1,1].forEach(side=>{const horn=cone(.11,.34,0xfde68a,side*.30,.30,-.02);horn.rotation.z=-side*.45;head.add(horn);});
+  head.add(ball(.20,0xffffff,0,.02,.40)); // big eye white
+  head.add(ball(.10,0x1f2937,0,.02,.56));
+  head.add(ball(.035,0xffffff,.04,.08,.64));
+  const mouth=new THREE.Mesh(new THREE.TorusGeometry(.17,.03,10,24,Math.PI),mat(0x1f2937,.5));
+  mouth.position.set(0,-.28,.42); mouth.rotation.z=Math.PI; head.add(mouth);
+  const tooth=cone(.05,.13,0xffffff,.09,-.40,.44); tooth.rotation.x=Math.PI; head.add(tooth);
+  cheeks(head,-.18,.38,.34);
+  g.add(head);
+  const mkArm=side=>{const a=new THREE.Group();a.position.set(side*.52,1.05,.05);
+    a.add(cyl(.11,.13,.5,color,0,-.22,0));a.add(ball(.14,color,0,-.52,.03));
+    a.rotation.x=-.95;a.rotation.z=side*.35;g.add(a);return a;};
+  return {group:g,armL:mkArm(-1),armR:mkArm(1),head};
+}
+function buildAvatar(emp){
+  const c=new THREE.Color(emp.color||'#2563eb').getHex();
+  if(emp.theme==='pet')return buildPet(c);
+  if(emp.theme==='monster')return buildMonster(c);
+  if(emp.theme==='anak')return buildHuman(c,true);
+  return buildHuman(c,false);
+}
+function buildDesk(accent){
+  const g=new THREE.Group();
+  g.add(box(1.7,.09,.85,0xffffff,0,.78,0,.5));
+  g.add(box(1.7,.05,.85,accent,0,.72,0,.5));
+  [[-.78,-.34],[.78,-.34],[-.78,.34],[.78,.34]].forEach(([x,z])=>g.add(box(.07,.74,.07,0x94a3b8,x,.37,z,.4)));
+  // monitor
+  const mon=new THREE.Group(); mon.position.set(0,.83,-.18);
+  mon.add(box(.78,.48,.05,0x1f2937,0,.30,0,.35));
+  const scr=box(.70,.40,.02,0xbfe3ff,0,.30,.035,.2); scr.material.emissive=new THREE.Color(0x7cc4ff); scr.material.emissiveIntensity=.55; mon.add(scr);
+  mon.add(box(.10,.16,.05,0x475569,0,.02,0)); mon.add(box(.42,.04,.24,0x475569,0,-.05,.03));
+  g.add(mon);
+  g.add(box(.62,.035,.24,0xe2e8f0,0,.845,.22,.5)); // keyboard
+  const mug=cyl(.06,.05,.12,accent,.62,.89,.18); g.add(mug);
+  // chair behind desk
+  const chair=new THREE.Group(); chair.position.set(0,0,-.95);
+  chair.add(box(.62,.09,.58,accent,0,.52,0,.6));
+  const back=box(.62,.78,.09,accent,0,1.0,-.30,.6); back.rotation.x=-.08; chair.add(back);
+  chair.add(cyl(.045,.045,.5,0x64748b,0,.26,0));
+  chair.add(cyl(.30,.34,.05,0x64748b,0,.04,0));
+  g.add(chair);
+  return g;
+}
+function buildPlant(scale=1){
+  const g=new THREE.Group();
+  g.add(cyl(.26,.20,.42,0xd97706,0,.21,0));
+  g.add(cyl(.035,.05,.6,0x166534,0,.65,0));
+  [[0,1.15,0,.34],[.26,.95,.1,.26],[-.26,.98,-.08,.27],[.08,1.0,-.24,.24],[-.1,.92,.24,.23]]
+    .forEach(([x,y,z,r])=>g.add(ball(r,0x22c55e,x,y,z)));
+  g.scale.setScalar(scale); return g;
+}
+
+let office=null, actors=new Map(); // empId -> actor
+function buildOffice(){
+  if(office){scene.remove(office); office.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
+  actors=new Map();
+  office=new THREE.Group(); scene.add(office);
+  const dark=S.dark, accent=new THREE.Color(S.color);
+  scene.background=new THREE.Color(dark?0x101c33:0xeaf2fb);
+  scene.fog=new THREE.Fog(dark?0x101c33:0xeaf2fb,34,70);
+  // floor
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(46,30),mat(dark?0x1b2a47:0xf3f7fd,.95));
+  floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; office.add(floor);
+  const grid=new THREE.GridHelper(44,44,dark?0x2a3a5f:0xd7e3f4,dark?0x22345a:0xe4edf9);
+  grid.position.y=.01; office.add(grid);
+  // back wall with windows
+  const wall=box(46,7,.3,dark?0x16263f:0xf8fbff,0,3.5,-7.4,.95); wall.castShadow=false;
+  if(!dark){wall.material.emissive=new THREE.Color(0xe8f1fc);wall.material.emissiveIntensity=.55;} office.add(wall);
+  for(let i=-3;i<=3;i++){
+    const win=box(4.6,3.4,.1,dark?0x1d3a5f:0xcfe8ff,i*6.2,4.1,-7.2,.25);
+    win.material.emissive=new THREE.Color(dark?0x12365e:0x9fd4ff); win.material.emissiveIntensity=dark?.5:.65;
+    win.castShadow=false; office.add(win);
+    office.add(box(4.8,.14,.14,0xffffff,i*6.2,5.85,-7.18));
+    office.add(box(.14,3.5,.14,0xffffff,i*6.2,4.1,-7.18));
+  }
+  // company sign
+  const sign=textSprite(S.company,{size:52,bg:'#'+accent.getHexString(),fg:'#ffffff'});
+  sign.scale.multiplyScalar(2.6); sign.position.set(0,6.7,-7.0); office.add(sign);
+
+  const divs=S.divisions.length?S.divisions:[{id:'x',name:'-',color:S.color}];
+  const zoneW=6.9;
+  divs.forEach((div,di)=>{
+    const cx=(di-(divs.length-1)/2)*zoneW;
+    const dc=new THREE.Color(div.color||S.color);
+    const rug=new THREE.Mesh(new THREE.CircleGeometry(3.12,40),
+      new THREE.MeshStandardMaterial({color:dc,roughness:.95,transparent:true,opacity:dark?.30:.20}));
+    rug.rotation.x=-Math.PI/2; rug.position.set(cx,.02,1.0); rug.receiveShadow=true; office.add(rug);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(3.05,3.17,48),
+      new THREE.MeshBasicMaterial({color:dc,side:THREE.DoubleSide}));
+    ring.rotation.x=-Math.PI/2; ring.position.set(cx,.03,1.0); office.add(ring);
+    const label=textSprite(div.name,{size:46,bg:'#'+dc.getHexString(),fg:'#ffffff'});
+    label.scale.multiplyScalar(1.75); label.position.set(cx,3.55,-2.1); office.add(label);
+    const plant=buildPlant(.95); plant.position.set(cx-3.1,0,-1.9); office.add(plant);
+    const plant2=buildPlant(.75); plant2.position.set(cx+3.15,0,2.9); office.add(plant2);
+
+    const emps=S.employees.filter(e=>e.div===div.id);
+    emps.forEach((emp,i)=>{
+      const col=i%3, row=Math.floor(i/3);
+      const x=cx+(col-1)*2.25, z=.5+row*2.9;
+      const desk=buildDesk(dc.getHex()); desk.position.set(x,0,z); office.add(desk);
+      const av=buildAvatar(emp);
+      av.group.position.set(x,0,z-.95);
+      av.group.traverse(o=>{o.userData.empId=emp.id;});
+      office.add(av.group);
+      const nameTag=textSprite(emp.name,{size:42}); nameTag.scale.multiplyScalar(1.45);
+      nameTag.position.set(0,2.62,0); av.group.add(nameTag);
+      const statusColor={online:0x22c55e,sibuk:0xef4444,istirahat:0xf59e0b,offline:0x94a3b8}[emp.status]||0x94a3b8;
+      const dot=ball(.09,statusColor,.78,2.50,0); dot.castShadow=false; av.group.add(dot);
+      actors.set(emp.id,{emp,...av,home:new THREE.Vector3(x,0,z-.95),mode:'work',
+        phase:Math.random()*Math.PI*2,bubble:null,bubbleUntil:0,waitUntil:0,target:null});
+    });
+  });
+  // spare plants front corners
+  [[-11,4.6],[11,4.6],[-11,-4.5],[11,-4.5]].forEach(([x,z])=>{const p=buildPlant(1.15);p.position.set(x,0,z);office.add(p);});
+  applyQuality();
+}
+function applyQuality(){
+  const high=S.quality!=='ringan';
+  renderer.setPixelRatio(high?Math.min(devicePixelRatio,2):1);
+  sun.castShadow=high;
+  resize();
+}
+function resize(){
+  const w=wrap.clientWidth||800,h=wrap.clientHeight||500;
+  renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); fitCamera();
+}
+new ResizeObserver(resize).observe(wrap);
+
+/* animation */
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
+  actors.forEach(a=>{
+    const typing=a.mode==='work'&&a.emp.status!=='offline';
+    const sp=typing?9:2.2, amp=typing?.16:.05;
+    a.armL.rotation.x=-.95+Math.sin(t*sp+a.phase)*amp;
+    a.armR.rotation.x=-.95+Math.sin(t*sp+a.phase+Math.PI)*amp;
+    a.head.rotation.z=Math.sin(t*1.6+a.phase)*.05;
+    a.head.position.y=(a.emp.theme==='pet'?1.18:a.emp.theme==='monster'?1.52:a.emp.theme==='anak'?1.28:1.78)
+      +Math.sin(t*2.2+a.phase)*.02;
+    if(a.tail)a.tail.rotation.y=Math.sin(t*5+a.phase)*.55;
+    if(a.mode==='walk'&&a.target){
+      const p=a.group.position, d=a.target.clone().sub(p); d.y=0;
+      const dist=d.length();
+      if(dist<.12){ a.mode='wait'; a.waitUntil=t+3.2; a.group.rotation.y=a.faceY??0; }
+      else{
+        d.normalize(); p.addScaledVector(d,Math.min(dist,dt*2.4));
+        p.y=Math.abs(Math.sin(t*11+a.phase))*.09;
+        a.group.rotation.y=Math.atan2(d.x,d.z);
+        a.armL.rotation.x=Math.sin(t*11+a.phase)*.6;
+        a.armR.rotation.x=-Math.sin(t*11+a.phase)*.6;
+      }
+    }else if(a.mode==='wait'){
+      a.group.position.y=0;
+      if(t>a.waitUntil){a.mode='walk';a.target=a.home.clone();a.faceY=0;}
+    }else{
+      a.group.position.y=0;
+      if(Math.abs(a.group.rotation.y)>.01)a.group.rotation.y*=.85;
+    }
+    if(a.bubble&&t>a.bubbleUntil){a.group.remove(a.bubble);a.bubble=null;}
+  });
+  controls.update();
+  renderer.render(scene,camera);
+}
+
+/* click avatar */
+const ray=new THREE.Raycaster(), ptr=new THREE.Vector2(); let downPos=null;
+renderer.domElement.addEventListener('pointerdown',e=>{downPos=[e.clientX,e.clientY];});
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!downPos)return;
+  const moved=Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1]); downPos=null;
+  if(moved>7)return;
+  const r=renderer.domElement.getBoundingClientRect();
+  ptr.x=((e.clientX-r.left)/r.width)*2-1; ptr.y=-((e.clientY-r.top)/r.height)*2+1;
+  ray.setFromCamera(ptr,camera);
+  const hits=ray.intersectObjects([...actors.values()].map(a=>a.group),true);
+  const hit=hits.find(h=>h.object.userData.empId);
+  if(hit)openDetail(hit.object.userData.empId);
+});
+
+/* ---------- UI render ---------- */
+const themeIcon={manusia:'🧑',anak:'🧒',pet:'🐱',monster:'👾'};
+function renderHeader(){
+  $('company-name').textContent=S.company;
+  const initials=S.company.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'VO';
+  $('logo').textContent=initials;
+  document.documentElement.style.setProperty('--accent',S.color);
+  const soft=new THREE.Color(S.color).lerp(new THREE.Color(S.dark?0x0d1526:0xffffff),S.dark?.55:.85);
+  document.documentElement.style.setProperty('--accent-soft','#'+soft.getHexString());
+  document.body.classList.toggle('dark',!!S.dark);
+  $('btn-dark').textContent=S.dark?'☀️':'🌙';
+  const on=S.employees.filter(e=>e.status==='online').length;
+  $('online-badge').textContent=`● ${on} ${t('online')}`;
+  document.title='Virtual Office — '+S.company;
+}
+function fillSelect(el,items,value){el.innerHTML=items.map(i=>`<option value="${esc(i.v)}">${esc(i.label)}</option>`).join('');if(value!==undefined)el.value=value;}
+function renderEmployees(){
+  $('div-list').innerHTML=S.divisions.map(d=>{
+    const n=S.employees.filter(e=>e.div===d.id).length;
+    return `<div class="card"><div class="row"><span class="dot" style="background:${esc(d.color)}"></span>
+      <span class="title grow">${esc(d.name)}</span><span class="muted">${n}</span>
+      <button class="small" data-div-edit="${d.id}">${t('edit')}</button>
+      <button class="small danger" data-div-del="${d.id}">${t('del')}</button></div></div>`;
+  }).join('');
+  $('emp-list').innerHTML=S.employees.map(e=>`
+    <div class="card"><div class="emp-head">
+      <div class="emp-ava" style="background:${esc(e.color)}">${themeIcon[e.theme]||'🧑'}</div>
+      <div class="grow" style="min-width:0">
+        <div class="title">${esc(e.name)}</div>
+        <div class="muted"><span class="dot ${esc(e.status)}"></span>${esc(e.role||'')} • ${esc(divName(e.div))}</div>
+        ${e.task?`<div class="muted">📌 ${esc(e.task)}</div>`:''}
+      </div>
+      <button class="small" data-emp-view="${e.id}">👁</button>
+      <button class="small" data-emp-edit="${e.id}">${t('edit')}</button>
+      <button class="small danger" data-emp-del="${e.id}">${t('del')}</button>
+    </div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
+  fillSelect($('f-div'),S.divisions.map(d=>({v:d.id,label:d.name})),$('f-div').value);
+  fillSelect($('task-div-filter'),[{v:'',label:t('allDiv')},...S.divisions.map(d=>({v:d.id,label:d.name}))],$('task-div-filter').value);
+  fillSelect($('task-assignee'),S.employees.map(e=>({v:e.name,label:e.name})),$('task-assignee').value);
+  fillSelect($('chat-sender'),S.employees.map(e=>({v:e.id,label:e.name})),$('chat-sender').value);
+  fillSelect($('chat-mention'),[{v:'',label:t('noMention')},...S.employees.map(e=>({v:e.id,label:e.name}))],$('chat-mention').value);
+}
+function renderTasks(){
+  const f=$('task-div-filter').value, q=($('task-search').value||'').toLowerCase();
+  const list=S.tasks.filter(x=>(!f||x.div===f)&&x.title.toLowerCase().includes(q));
+  $('task-list').innerHTML=list.map(x=>`
+    <div class="card ${x.status==='done'?'task-done':''}">
+      <div class="title">${esc(x.title)}</div>
+      <div style="margin:4px 0"><span class="chip">${esc(divName(x.div))}</span>
+      ${x.assignee?`<span class="chip">👤 ${esc(x.assignee)}</span>`:''}</div>
+      <div class="row">
+        <button class="small status-btn" data-task-cycle="${x.id}">${t(x.status)} ▸</button>
+        <span class="grow"></span>
+        <button class="small danger" data-task-del="${x.id}">${t('del')}</button>
+      </div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
+}
+function renderAnn(){
+  $('ann-list').innerHTML=[...S.announcements].reverse().map(a=>`
+    <div class="card"><div>📣 ${esc(a.text)}</div>
+    <div class="row" style="margin-top:6px"><span class="muted grow">${new Date(a.at).toLocaleString(S.lang==='id'?'id-ID':'en-US')}</span>
+    <button class="small danger" data-ann-del="${a.id}">${t('del')}</button></div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
+}
+function renderChat(){
+  $('chat-log').innerHTML=S.chat.slice(-30).map(m=>`
+    <div class="msg"><div class="who">${esc(m.from)}</div>${esc(m.text)}</div>`).join('');
+  const log=$('chat-log'); log.scrollTop=log.scrollHeight;
+}
+const PRESETS=['#2563eb','#0ea5e9','#16a34a','#f59e0b','#ec4899','#8b5cf6','#ef4444','#0f766e'];
+function renderSettings(){
+  $('set-company').value=S.company; $('set-color').value=S.color;
+  $('set-quality').value=S.quality; $('set-lang').value=S.lang;
+  $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
+}
+function renderAll(){applyLang();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderSettings();}
+function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
+
+/* detail sheet */
+function openDetail(id){
+  const e=empById(id); if(!e)return;
+  const wa=(e.wa||'').replace(/\D/g,'');
+  $('detail-sheet').innerHTML=`
+    <div class="emp-ava" style="background:${esc(e.color)};width:58px;height:58px;font-size:27px">${themeIcon[e.theme]||'🧑'}</div>
+    <h2>${esc(e.name)}</h2>
+    <div class="muted"><span class="dot ${esc(e.status)}"></span>${esc(e.role||'')} • ${esc(divName(e.div))}</div>
+    <div class="contact-row">
+      <a class="c-wa" ${wa?`href="https://wa.me/${wa}" target="_blank" rel="noopener"`:'style="opacity:.4;pointer-events:none"'}>WhatsApp</a>
+      <a class="c-tg" ${e.tg?`href="https://t.me/${esc(e.tg.replace(/^@/,''))}" target="_blank" rel="noopener"`:'style="opacity:.4;pointer-events:none"'}>Telegram</a>
+      <a class="c-mail" ${e.email?`href="mailto:${esc(e.email)}"`:'style="opacity:.4;pointer-events:none"'}>Email</a>
+    </div>
+    <div class="kv"><span>${t('statusL')}</span><span>${esc(e.status)}</span></div>
+    <div class="kv"><span>${t('taskNow')}</span><span>${esc(e.task||'-')}</span></div>
+    <div class="kv"><span>WhatsApp</span><span>${esc(e.wa||'-')}</span></div>
+    <div class="kv"><span>Telegram</span><span>${e.tg?'@'+esc(e.tg.replace(/^@/,'')):'-'}</span></div>
+    <div class="kv"><span>Email</span><span>${esc(e.email||'-')}</span></div>
+    <div class="row" style="margin-top:16px">
+      <button class="primary grow" id="detail-edit">${t('edit')}</button>
+      <button class="grow" id="detail-close">${t('close')}</button>
+    </div>`;
+  $('detail').classList.add('open');
+  $('detail-close').onclick=()=>$('detail').classList.remove('open');
+  $('detail-edit').onclick=()=>{$('detail').classList.remove('open');showTab('karyawan');openEmpForm(e);};
+}
+$('detail').addEventListener('click',e=>{if(e.target.id==='detail')$('detail').classList.remove('open');});
+
+/* tabs */
+function showTab(name){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
+  document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));
+  if(name==='chat')renderChat();
+}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab);});
+
+/* employee / division CRUD */
+function openEmpForm(e){
+  $('emp-form').classList.remove('hidden'); $('div-form').classList.add('hidden');
+  $('emp-form-title').textContent=e?t('editEmpT'):t('addEmpT');
+  $('f-id').value=e?e.id:''; $('f-name').value=e?e.name:''; $('f-role').value=e?e.role||'':'';
+  fillSelect($('f-div'),S.divisions.map(d=>({v:d.id,label:d.name})),e?e.div:(S.divisions[0]||{}).id);
+  $('f-theme').value=e?e.theme:'manusia'; $('f-color').value=e?e.color:S.color;
+  $('f-status').value=e?e.status:'online'; $('f-task').value=e?e.task||'':'';
+  $('f-wa').value=e?e.wa||'':''; $('f-tg').value=e?e.tg||'':''; $('f-email').value=e?e.email||'':'';
+  $('f-name').focus();
+}
+$('btn-add-emp').onclick=()=>openEmpForm(null);
+$('emp-cancel').onclick=()=>$('emp-form').classList.add('hidden');
+$('emp-form').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const data={name:$('f-name').value.trim(),role:$('f-role').value.trim(),div:$('f-div').value,
+    theme:$('f-theme').value,color:$('f-color').value,status:$('f-status').value,
+    task:$('f-task').value.trim(),wa:$('f-wa').value.trim(),tg:$('f-tg').value.trim().replace(/^@/,''),email:$('f-email').value.trim()};
+  if(!data.name)return;
+  const id=$('f-id').value;
+  if(id){Object.assign(empById(id),data);}else{S.employees.push({id:uid(),...data});}
+  $('emp-form').classList.add('hidden'); refresh(); toast(t('saved'));
+});
+function openDivForm(d){
+  $('div-form').classList.remove('hidden'); $('emp-form').classList.add('hidden');
+  $('div-form-title').textContent=d?t('editDivT'):t('addDivT');
+  $('d-id').value=d?d.id:''; $('d-name').value=d?d.name:''; $('d-color').value=d?d.color:S.color;
+  $('d-name').focus();
+}
+$('btn-add-div').onclick=()=>openDivForm(null);
+$('div-cancel').onclick=()=>$('div-form').classList.add('hidden');
+$('div-form').addEventListener('submit',ev=>{
+  ev.preventDefault(); const name=$('d-name').value.trim(); if(!name)return;
+  const id=$('d-id').value;
+  if(id){const d=S.divisions.find(x=>x.id===id);d.name=name;d.color=$('d-color').value;}
+  else S.divisions.push({id:uid(),name,color:$('d-color').value});
+  $('div-form').classList.add('hidden'); refresh(); toast(t('saved'));
+});
+document.addEventListener('click',e=>{
+  const q=s=>e.target.closest(s);
+  let el;
+  if(el=q('[data-emp-view]'))openDetail(el.dataset.empView);
+  else if(el=q('[data-emp-edit]'))openEmpForm(empById(el.dataset.empEdit));
+  else if(el=q('[data-emp-del]')){if(confirm(t('confirmDel'))){S.employees=S.employees.filter(x=>x.id!==el.dataset.empDel);refresh();}}
+  else if(el=q('[data-div-edit]'))openDivForm(S.divisions.find(d=>d.id===el.dataset.divEdit));
+  else if(el=q('[data-div-del]')){
+    if(S.employees.some(x=>x.div===el.dataset.divDel)){toast(t('divHasEmp'));return;}
+    if(confirm(t('confirmDel'))){S.divisions=S.divisions.filter(d=>d.id!==el.dataset.divDel);
+      S.tasks=S.tasks.filter(x=>x.div!==el.dataset.divDel);refresh();}
+  }
+  else if(el=q('[data-task-del]')){S.tasks=S.tasks.filter(x=>x.id!==el.dataset.taskDel);refresh(false);}
+  else if(el=q('[data-task-cycle]')){
+    const task=S.tasks.find(x=>x.id===el.dataset.taskCycle);
+    task.status=task.status==='todo'?'doing':task.status==='doing'?'done':'todo'; refresh(false);
+  }
+  else if(el=q('[data-ann-del]')){S.announcements=S.announcements.filter(a=>a.id!==el.dataset.annDel);refresh(false);}
+  else if(el=q('[data-color]')){S.color=el.dataset.color;refresh();}
+});
+
+/* tasks / announcements */
+$('task-div-filter').addEventListener('change',renderTasks);
+$('task-search').addEventListener('input',renderTasks);
+$('task-form').addEventListener('submit',ev=>{
+  ev.preventDefault(); const title=$('task-title').value.trim(); if(!title)return;
+  const div=$('task-div-filter').value||(S.divisions[0]||{}).id;
+  S.tasks.unshift({id:uid(),title,div,assignee:$('task-assignee').value,status:'todo'});
+  $('task-title').value=''; refresh(false); toast(t('saved'));
+});
+$('ann-form').addEventListener('submit',ev=>{
+  ev.preventDefault(); const text=$('ann-text').value.trim(); if(!text)return;
+  S.announcements.push({id:uid(),text,at:Date.now()}); $('ann-text').value=''; refresh(false); toast(t('saved'));
+});
+
+/* chat + bubble + walk to mentioned */
+$('chat-form').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const sender=empById($('chat-sender').value); const text=$('chat-text').value.trim();
+  if(!sender||!text)return;
+  let mentionId=$('chat-mention').value;
+  if(!mentionId){const m=text.match(/@([\w]+)/); if(m){const f=S.employees.find(x=>x.name.split(/\s+/)[0].toLowerCase()===m[1].toLowerCase()); if(f)mentionId=f.id;}}
+  S.chat.push({id:uid(),from:sender.name,text,at:Date.now()});
+  $('chat-text').value=''; save(); renderChat();
+  const a=actors.get(sender.id);
+  if(a){
+    if(a.bubble)a.group.remove(a.bubble);
+    a.bubble=bubbleSprite(text);
+    a.bubble.position.set(0,3.25,0); a.group.add(a.bubble);
+    a.bubbleUntil=clock.elapsedTime+6;
+    if(mentionId&&mentionId!==sender.id){
+      const target=actors.get(mentionId);
+      if(target){
+        const tp=target.group.position;
+        a.target=new THREE.Vector3(tp.x+(a.home.x>=tp.x?1.35:-1.35),0,tp.z+.4);
+        a.faceY=a.home.x>=tp.x?-Math.PI/2:Math.PI/2;
+        a.mode='walk';
+      }
+    }
+  }
+});
+
+/* settings */
+$('set-company').addEventListener('input',e=>{S.company=e.target.value||'Virtual Office';save();renderHeader();});
+$('set-company').addEventListener('change',()=>buildOffice());
+let colorTimer;
+$('set-color').addEventListener('input',e=>{S.color=e.target.value;save();renderHeader();renderSettings();
+  clearTimeout(colorTimer);colorTimer=setTimeout(buildOffice,350);});
+$('set-quality').addEventListener('change',e=>{S.quality=e.target.value;save();applyQuality();toast(t('saved'));});
+$('set-lang').addEventListener('change',e=>{S.lang=e.target.value;refresh(false);});
+$('btn-lang').onclick=()=>{S.lang=S.lang==='id'?'en':'id';refresh(false);};
+$('btn-dark').onclick=()=>{S.dark=!S.dark;refresh();};
+$('btn-export').onclick=()=>{
+  const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='virtual-office.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+$('btn-import').onclick=()=>$('import-file').click();
+$('import-file').addEventListener('change',async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(!data||!Array.isArray(data.divisions)||!Array.isArray(data.employees))throw new Error('bad');
+    S=Object.assign(defaultState(),data); refresh(); toast(t('importOk'));
+  }catch(err){toast(t('importBad'));}
+  e.target.value='';
+});
+$('btn-reset').onclick=()=>{if(confirm(t('confirmDel'))){S=defaultState();S.guided=true;refresh();toast(t('resetOk'));}};
+$('guide-ok').onclick=()=>{S.guided=true;save();$('guide').classList.remove('open');};
+
+/* init */
+renderAll(); buildOffice(); resize(); animate();
+if(!S.guided)$('guide').classList.add('open');
+window.__vo={get state(){return S;},get actors(){return actors;},openDetail,showTab};
+</script>
+</body>
+</html>
