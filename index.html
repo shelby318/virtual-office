@@ -34,7 +34,7 @@
   #stage-wrap{position:sticky;top:78px;align-self:start;height:min(760px,calc(100dvh - 104px));border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);background:#eaf2fb;min-height:420px}
   body.dark #stage-wrap{background:#101c33}
   #stage{position:absolute;inset:0}
-  #stage canvas{display:block}
+  #stage canvas{display:block;touch-action:none}
   .stage-hint{position:absolute;left:10px;bottom:10px;background:rgba(10,20,40,.55);color:#fff;font-size:12px;padding:6px 10px;border-radius:999px;pointer-events:none;max-width:calc(100% - 20px)}
   #btn-fullscreen{position:absolute;left:10px;top:10px;z-index:5;background:var(--accent);color:#fff;border:none;font-weight:700;padding:9px 14px;border-radius:999px;box-shadow:var(--shadow);font-size:13.5px}
   #stage-wrap:fullscreen{width:100%;height:100%;border-radius:0}
@@ -656,11 +656,20 @@ function buildOffice(){
       const av=buildAvatar(emp);
       av.group.position.set(x,0,z-.95);
       av.group.traverse(o=>{o.userData.empId=emp.id;});
+      // Kotak ketuk tak terlihat yang besar mengelilingi avatar + label nama,
+      // supaya mudah diketuk di HP walau avatar tertutup meja/monitor.
+      const hitBox=new THREE.Mesh(
+        new THREE.BoxGeometry(1.95,3.15,1.9),
+        new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false}));
+      hitBox.position.set(0,1.5,.12);
+      hitBox.castShadow=false; hitBox.receiveShadow=false;
+      hitBox.userData.empId=emp.id; hitBox.userData.isAvatarHitBox=true;
+      av.group.add(hitBox);
       room.add(av.group);
       const nameTag=textSprite(emp.name,{size:42}); nameTag.scale.multiplyScalar(1.45);
-      nameTag.position.set(0,2.62,0); av.group.add(nameTag);
+      nameTag.position.set(0,2.62,0); nameTag.userData.empId=emp.id; av.group.add(nameTag);
       const statusColor={online:0x22c55e,sibuk:0xef4444,istirahat:0xf59e0b,offline:0x94a3b8}[emp.status]||0x94a3b8;
-      const dot=ball(.09,statusColor,.78,2.50,0); dot.castShadow=false; av.group.add(dot);
+      const dot=ball(.09,statusColor,.78,2.50,0); dot.castShadow=false; dot.userData.empId=emp.id; av.group.add(dot);
       actors.set(emp.id,{emp,...av,home:new THREE.Vector3(x,0,z-.95),mode:'work',
         phase:Math.random()*Math.PI*2,bubble:null,bubbleUntil:0,waitUntil:0,target:null,path:null,
         doorIn,doorOut});
@@ -729,19 +738,51 @@ function animate(){
   renderer.render(scene,camera);
 }
 
-/* click avatar */
-const ray=new THREE.Raycaster(), ptr=new THREE.Vector2(); let downPos=null;
-renderer.domElement.addEventListener('pointerdown',e=>{downPos=[e.clientX,e.clientY];});
+/* click avatar — ketukan singkat di HP membuka kartu detail.
+   Toleransi gerakan wajar, cubit/geser kamera tidak ikut membuka kartu,
+   dan label/furnitur tidak menghalangi karena ada kotak ketuk besar +
+   cadangan avatar terdekat di layar. */
+const ray=new THREE.Raycaster(), ptr=new THREE.Vector2();
+const activePointers=new Set();
+let tapStart=null, tapCancelled=false;
+renderer.domElement.addEventListener('pointerdown',e=>{
+  activePointers.add(e.pointerId);
+  if(activePointers.size>1){tapCancelled=true;tapStart=null;return;}
+  tapCancelled=false;
+  tapStart={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),type:e.pointerType};
+});
+renderer.domElement.addEventListener('pointercancel',e=>{
+  activePointers.delete(e.pointerId);
+  if(tapStart&&tapStart.id===e.pointerId)tapStart=null;
+});
 renderer.domElement.addEventListener('pointerup',e=>{
-  if(!downPos)return;
-  const moved=Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1]); downPos=null;
-  if(moved>7)return;
+  activePointers.delete(e.pointerId);
+  if(tapCancelled||!tapStart||tapStart.id!==e.pointerId){tapStart=null;return;}
+  const start=tapStart; tapStart=null;
+  const moved=Math.hypot(e.clientX-start.x,e.clientY-start.y);
+  const isTouch=start.type==='touch'||start.type==='pen'||e.pointerType==='touch'||e.pointerType==='pen';
+  if(moved>(isTouch?16:8))return;              // geser kamera, bukan ketukan
   const r=renderer.domElement.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
   ptr.x=((e.clientX-r.left)/r.width)*2-1; ptr.y=-((e.clientY-r.top)/r.height)*2+1;
   ray.setFromCamera(ptr,camera);
   const hits=ray.intersectObjects([...actors.values()].map(a=>a.group),true);
   const hit=hits.find(h=>h.object.userData.empId);
-  if(hit)openDetail(hit.object.userData.empId);
+  if(hit){openDetail(hit.object.userData.empId);return;}
+  // Cadangan: avatar terdekat dari titik ketuk di layar (badan atau label nama).
+  const limit=isTouch?68:42;
+  let best=null,bestDist=limit;
+  const v=new THREE.Vector3();
+  actors.forEach(a=>{
+    [0.75,1.5,2.62].forEach(h=>{
+      v.copy(a.group.position); v.y+=h; v.project(camera);
+      if(v.z>1)return;
+      const sx=r.left+(v.x+1)/2*r.width, sy=r.top+(1-v.y)/2*r.height;
+      const d=Math.hypot(e.clientX-sx,e.clientY-sy);
+      if(d<bestDist){bestDist=d;best=a;}
+    });
+  });
+  if(best)openDetail(best.emp.id);
 });
 
 
@@ -848,8 +889,12 @@ function renderAll(){applyLang();if(typeof fsLabel==='function')fsLabel();render
 function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
 
 /* detail sheet */
+let suppressDetailClick=false;
 function openDetail(id){
   const e=empById(id); if(!e)return;
+  // Klik sisa dari ketukan yang membuka kartu jangan langsung menutupnya lagi.
+  suppressDetailClick=true;
+  setTimeout(()=>{suppressDetailClick=false;},2000);
   const wa=(e.wa||'').replace(/\D/g,'');
   $('detail-sheet').innerHTML=`
     <div class="emp-ava" style="background:${esc(e.color)};width:58px;height:58px;font-size:27px">${themeIcon[e.theme]||'🧑'}</div>
@@ -873,7 +918,10 @@ function openDetail(id){
   $('detail-close').onclick=()=>$('detail').classList.remove('open');
   $('detail-edit').onclick=()=>{$('detail').classList.remove('open');showTab('karyawan');openEmpForm(e);};
 }
-$('detail').addEventListener('click',e=>{if(e.target.id==='detail')$('detail').classList.remove('open');});
+$('detail').addEventListener('click',e=>{
+  if(suppressDetailClick){suppressDetailClick=false;return;}
+  if(e.target.id==='detail')$('detail').classList.remove('open');
+});
 
 /* tabs */
 function showTab(name){
@@ -1018,7 +1066,7 @@ $('guide-ok').onclick=()=>{S.guided=true;save();$('guide').classList.remove('ope
 /* init */
 renderAll(); buildOffice(); resize(); animate();
 if(!S.guided)$('guide').classList.add('open');
-window.__vo={get state(){return S;},get actors(){return actors;},openDetail,showTab};
+window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},openDetail,showTab};
 </script>
 </body>
 </html>
