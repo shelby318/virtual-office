@@ -1,4 +1,8 @@
-// Virtual Office Tahap 2+3 — Edge Function (Deno, Supabase).
+// Virtual Office Tahap 2+3+4 — Edge Function (Deno, Supabase).
+// Tahap 4: musik MP3 (Storage privat), dekorasi ruangan, Ruang Operator Web.
+// Operator Web JUJUR: browser agent TIDAK berjalan di Supabase. Tugas masuk
+// antrean operator_jobs; worker browser eksternal admin mengambilnya dengan
+// secret khusus perusahaan (hash saja di database) dan mengirim hasil.
 // Tahap 3: Ruang Asisten AI. API key perusahaan hanya hidup di server:
 // tersimpan terenkripsi AES-GCM di company_ai_secrets (tanpa policy baca),
 // tidak pernah dikembalikan ke frontend (hanya status terpasang).
@@ -300,10 +304,75 @@ async function runDueSchedules() {
   return results;
 }
 
+/* ---------- Tahap 4: musik, dekorasi, Operator Web ---------- */
+const MUSIC_BUCKET = "virtual-office-music";
+const MUSIC_MAX = 10 * 1024 * 1024;
+async function storageSignedUrl(path: string, expiresIn = 3600): Promise<string> {
+  const res = await fetch(
+    `${SUPABASE_URL}/storage/v1/object/sign/${MUSIC_BUCKET}/${path}`,
+    { method: "POST", headers: { apikey: SERVICE_KEY,
+        authorization: `Bearer ${SERVICE_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ expiresIn }) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.signedURL) return "";
+  return `${SUPABASE_URL}/storage/v1${data.signedURL}`;
+}
+async function musicTracks(companyId: string) {
+  const rows = await q("music_tracks",
+    `company_id=eq.${companyId}&order=created_at.asc&select=id,title,size_bytes,storage_path,created_at`);
+  const out = [];
+  for (const r of rows) out.push({ id: r.id, title: r.title,
+    size_bytes: r.size_bytes, url: await storageSignedUrl(r.storage_path) });
+  return out;
+}
+const DECOR_PRESETS = ["standar", "hangat", "minimal", "ceria"];
+function normalizeDecor(input: any) {
+  const out: Record<string, any> = {};
+  for (const [room, cfg] of Object.entries(input ?? {})) {
+    if (!cfg || typeof cfg !== "object") continue;
+    const c: any = cfg;
+    out[String(room).slice(0, 60)] = {
+      preset: DECOR_PRESETS.includes(c.preset) ? c.preset : "standar",
+      wall: /^#[0-9a-f]{6}$/i.test(c.wall ?? "") ? c.wall : "",
+      accent: /^#[0-9a-f]{6}$/i.test(c.accent ?? "") ? c.accent : "",
+    };
+  }
+  return out;
+}
+function validateOperatorSite(payload: any) {
+  const name = String(payload.name ?? "").trim();
+  if (!name) throw new Error("SITE_NAME_REQUIRED");
+  let u: URL;
+  try { u = new URL(String(payload.url ?? "").trim()); }
+  catch { throw new Error("SITE_URL_INVALID"); }
+  if (u.protocol !== "https:" || u.username || u.password)
+    throw new Error("SITE_URL_INVALID");
+  // Hanya label akun; kata sandi tidak pernah diterima/disimpan.
+  return { name: name.slice(0, 80), url: u.toString(),
+    account_label: String(payload.account_label ?? "").trim().slice(0, 80) };
+}
+async function requireWorker(companyId: string, secret: string) {
+  if (!companyId || !secret) throw new Error("WORKER_SECRET_INVALID");
+  const row = (await q("company_worker_secrets",
+    `company_id=eq.${companyId}&select=secret_hash`))[0];
+  if (!row || !timingSafeEqual(row.secret_hash, await sha256Hex(secret)))
+    throw new Error("WORKER_SECRET_INVALID");
+}
+async function workerHeartbeat(companyId: string, workerName: string) {
+  await db("company_worker_status?on_conflict=company_id", {
+    method: "POST",
+    headers: { prefer: "resolution=merge-duplicates,return=representation" },
+    body: JSON.stringify({ company_id: companyId,
+      worker_name: String(workerName || "worker").slice(0, 80),
+      last_seen_at: new Date().toISOString() }),
+  }).catch(() => {});
+}
+
 // State perusahaan dalam bentuk yang dipakai frontend Tahap 1.
 async function companyState(company: any, me: any) {
   const cid = company.id;
-  const [divs, emps, tasks, anns, members, attendance, aiRow, schedules] = await Promise.all([
+  const [divs, emps, tasks, anns, members, attendance, aiRow, schedules,
+    decorRows, sites, jobs, workerStatus, tracks] = await Promise.all([
     q("divisions", `company_id=eq.${cid}&order=sort.asc&select=*`),
     q("employees", `company_id=eq.${cid}&archived_at=is.null&order=created_at.asc&select=*`),
     q("tasks", `company_id=eq.${cid}&order=created_at.desc&select=*`),
@@ -313,7 +382,16 @@ async function companyState(company: any, me: any) {
     // Hanya provider+model untuk status; key/ciphertext tidak pernah keluar.
     q("company_ai_secrets", `company_id=eq.${cid}&select=provider,model`),
     q("agent_schedules", `company_id=eq.${cid}&order=created_at.asc&select=id,agent_client_key,title,prompt,frequency,interval_hours,daily_time,enabled,next_run_at,last_run_at,last_status`),
+    q("room_decor", `company_id=eq.${cid}&select=room_client_key,preset,wall_color,accent_color`),
+    q("operator_sites", `company_id=eq.${cid}&order=created_at.asc&select=id,name,url,account_label`),
+    q("operator_jobs", `company_id=eq.${cid}&order=created_at.desc&limit=50&select=id,task_id,site_id,agent_client_key,instruction,status,claimed_by,result,error,created_at,finished_at`),
+    q("company_worker_status", `company_id=eq.${cid}&select=worker_name,last_seen_at`),
+    musicTracks(cid),
   ]);
+  const decor: Record<string, any> = {};
+  for (const d of decorRows)
+    decor[d.room_client_key] = { preset: d.preset, wall: d.wall_color, accent: d.accent_color };
+  const workerSeen = workerStatus[0]?.last_seen_at ?? null;
   const divKey = new Map(divs.map((d: any) => [d.id, d.client_key]));
   return {
     company: { id: cid, slug: company.slug, name: company.name, color: company.color,
@@ -321,6 +399,12 @@ async function companyState(company: any, me: any) {
       google_drive_url: company.google_drive_url ?? "" },
     ai: aiStatus(aiRow[0]),
     agent_schedules: schedules,
+    music_tracks: tracks,
+    operator_sites: sites,
+    operator_jobs: jobs,
+    worker_connected: !!workerSeen &&
+      Date.now() - Date.parse(workerSeen) < 2 * 60 * 1000,
+    worker_name: workerStatus[0]?.worker_name ?? "",
     me: { member_id: me.id, role: me.role, status: me.status, telegram_id: me.telegram_id },
     members,
     attendance_today: attendance[0] ?? null,
@@ -329,18 +413,21 @@ async function companyState(company: any, me: any) {
       divisions: divs.map((d: any) => ({ id: d.client_key, name: d.name, color: d.color })),
       employees: emps.map((e: any) => ({
         id: e.client_key, name: e.name, role: e.role_title,
-        div: e.is_agent ? "ai" : (divKey.get(e.division_id) ?? (divs[0]?.client_key ?? "ho")),
+        div: e.is_agent ? (e.agent_kind === "operator" ? "operator" : "ai") : (divKey.get(e.division_id) ?? (divs[0]?.client_key ?? "ho")),
         theme: e.avatar_theme, gender: e.gender ?? "laki",
         color: e.avatar_color, status: e.presence_status,
         task: e.current_task, wa: e.whatsapp, tg: e.telegram_username, email: e.email,
-        is_agent: e.is_agent, instructions: e.agent_instructions ?? "",
+        is_agent: e.is_agent, agent_kind: e.agent_kind ?? "assistant", instructions: e.agent_instructions ?? "",
       })),
       tasks: tasks.map((t: any) => ({
         id: t.client_key, title: t.title,
         div: divKey.get(t.division_id) ?? (divs[0]?.client_key ?? "ho"),
         assignee: t.assignee_name, assigneeId: t.assignee_client_key ?? "",
         status: t.status, result: t.result ?? "", run_error: t.run_error ?? "",
+        kind: t.kind ?? "normal", operator_status: t.operator_status ?? "",
+        operator_site_id: t.operator_site_id ?? "",
       })),
+      decor,
       announcements: anns.map((a: any) => ({
         id: a.client_key, text: a.body, at: Date.parse(a.created_at),
       })),
@@ -360,6 +447,54 @@ Deno.serve(async (req: Request) => {
     if (action === "run_due_schedules" &&
         CRON_SECRET && timingSafeEqual(req.headers.get("x-vo-cron-secret") ?? "", CRON_SECRET))
       return json({ ok: true, results: await runDueSchedules() });
+    // Worker browser eksternal Operator Web: secret khusus perusahaan,
+    // bukan initData Telegram. Tanpa worker, tugas tetap antre (queued).
+    if (["worker_ping", "worker_claim", "worker_complete", "worker_fail"]
+        .includes(action)) {
+      const cid = String(payload.company_id ?? "");
+      await requireWorker(cid, req.headers.get("x-vo-worker-secret") ?? "");
+      const workerName = String(payload.worker_name ?? "worker").slice(0, 80);
+      if (action === "worker_ping") {
+        await workerHeartbeat(cid, workerName);
+        return json({ ok: true });
+      }
+      if (action === "worker_claim") {
+        const claimed = await rpc("vo_claim_operator_job",
+          { p_company_id: cid, p_worker_name: workerName });
+        const job = Array.isArray(claimed) ? claimed[0] : claimed;
+        if (!job) return json({ ok: true, job: null });
+        const site = job.site_id
+          ? (await q("operator_sites", `id=eq.${job.site_id}&select=name,url,account_label`))[0]
+          : null;
+        return json({ ok: true, job: { id: job.id, instruction: job.instruction,
+          agent_client_key: job.agent_client_key, site } });
+      }
+      const job = (await q("operator_jobs",
+        `id=eq.${payload.job_id}&company_id=eq.${cid}&select=*`))[0];
+      if (!job) throw new Error("JOB_NOT_FOUND");
+      if (job.status !== "running") throw new Error("JOB_NOT_RUNNING");
+      const done = action === "worker_complete";
+      const result = String(payload.result ?? "").slice(0, 8000);
+      const error = String(payload.error ?? "Worker gagal").slice(0, 500);
+      await db(`operator_jobs?id=eq.${job.id}`, { method: "PATCH",
+        body: JSON.stringify({ status: done ? "done" : "failed",
+          result: done ? result : job.result, error: done ? "" : error,
+          heartbeat_at: new Date().toISOString(),
+          finished_at: new Date().toISOString() }) });
+      await db(`tasks?id=eq.${job.task_id}`, { method: "PATCH",
+        body: JSON.stringify({ status: done ? "done" : "todo",
+          operator_status: done ? "done" : "failed",
+          result: done ? result : "", run_error: done ? "" : error,
+          completed_at: done ? new Date().toISOString() : null }) });
+      await workerHeartbeat(cid, workerName);
+      const company = (await q("companies",
+        `id=eq.${cid}&select=telegram_group_chat_id`))[0];
+      await notify(company?.telegram_group_chat_id, done
+        ? `🖥️ Tugas Operator Web selesai: ${job.instruction.slice(0, 120)}`
+        : `⚠️ Tugas Operator Web gagal: ${job.instruction.slice(0, 120)}`);
+      await log(cid, null, done ? "operator_job_done" : "operator_job_failed");
+      return json({ ok: true, job_id: job.id, status: done ? "done" : "failed" });
+    }
     const { user, startParam } = await validateInitData(String(initData ?? ""));
     const tid = user.id;
 
@@ -516,7 +651,8 @@ Deno.serve(async (req: Request) => {
           const empRows = (s.employees ?? []).map((e: any) => ({
             company_id: cid, client_key: String(e.id),
             // Agent selalu tinggal di Ruang Asisten AI.
-            division_id: divId.get(e.is_agent ? "ai" : e.div) ?? null,
+            division_id: divId.get(e.is_agent
+              ? (e.agent_kind === "operator" ? "operator" : "ai") : e.div) ?? null,
             name: String(e.name).slice(0, 80), role_title: String(e.role ?? ""),
             avatar_theme: ["manusia", "anak", "pet", "monster"].includes(e.theme) ? e.theme : "manusia",
             gender: e.gender === "perempuan" ? "perempuan" : "laki",
@@ -525,7 +661,9 @@ Deno.serve(async (req: Request) => {
             presence_status: ["online", "sibuk", "istirahat", "offline"].includes(e.status) ? e.status : "offline",
             current_task: String(e.task ?? ""), whatsapp: String(e.wa ?? ""),
             telegram_username: String(e.tg ?? "").replace(/^@/, ""),
-            email: String(e.email ?? ""), is_agent: !!e.is_agent, archived_at: null,
+            email: String(e.email ?? ""), is_agent: !!e.is_agent,
+            agent_kind: e.agent_kind === "operator" ? "operator" : "assistant",
+            archived_at: null,
           }));
           if (empRows.length)
             await db("employees?on_conflict=company_id,client_key", {
@@ -540,9 +678,23 @@ Deno.serve(async (req: Request) => {
             { method: "PATCH", body: JSON.stringify({ archived_at: new Date().toISOString() }) });
           const keepDiv = divRows.map((d: any) => `"${d.client_key}"`).join(",");
           if (keepDiv)
-            // Ruang Asisten AI (client_key 'ai') tidak pernah ikut terhapus.
-            await db(`divisions?company_id=eq.${cid}&client_key=neq.ai&client_key=not.in.(${keepDiv})`,
+            // Ruang Asisten AI + Operator Web tidak pernah ikut terhapus.
+            await db(`divisions?company_id=eq.${cid}&client_key=neq.ai&client_key=neq.operator&client_key=not.in.(${keepDiv})`,
               { method: "DELETE" });
+        }
+        if (isAdmin(me) && s.decor) {
+          const decor = normalizeDecor(s.decor);
+          const rows = Object.entries(decor).map(([room, cfg]: any) => ({
+            company_id: cid, room_client_key: room, preset: cfg.preset,
+            wall_color: cfg.wall, accent_color: cfg.accent,
+            updated_by: me.id, updated_at: new Date().toISOString(),
+          }));
+          if (rows.length)
+            await db("room_decor?on_conflict=company_id,room_client_key", {
+              method: "POST",
+              headers: { prefer: "resolution=merge-duplicates,return=representation" },
+              body: JSON.stringify(rows),
+            });
         }
         const divs = await q("divisions", `company_id=eq.${cid}&select=id,client_key`);
         const divId = new Map(divs.map((d: any) => [d.client_key, d.id]));
@@ -561,7 +713,8 @@ Deno.serve(async (req: Request) => {
           });
         // Status tugas boleh berubah: perbarui yang sudah ada.
         for (const t of taskRows)
-          await db(`tasks?company_id=eq.${cid}&client_key=eq.${encodeURIComponent(t.client_key)}`,
+          // Tugas Operator Web statusnya milik antrean worker, bukan klien.
+          await db(`tasks?company_id=eq.${cid}&client_key=eq.${encodeURIComponent(t.client_key)}&kind=neq.operator`,
             { method: "PATCH", body: JSON.stringify({ status: t.status, title: t.title }) });
         const annRows = (s.announcements ?? []).map((a: any) => ({
           company_id: cid, client_key: String(a.id),
@@ -606,7 +759,8 @@ Deno.serve(async (req: Request) => {
         // company_ai_secrets SENGAJA tidak ikut: API key tidak pernah diekspor.
         const tables = ["companies", "members", "divisions", "employees", "tasks",
           "announcements", "attendance", "activity_log",
-          "agent_schedules", "agent_messages"];
+          "agent_schedules", "agent_messages", "music_tracks", "room_decor",
+          "operator_sites", "operator_jobs"];
         const backup: Record<string, unknown> = {
           exported_at: new Date().toISOString(), company_id: cid,
         };
@@ -614,7 +768,7 @@ Deno.serve(async (req: Request) => {
           backup[t] = t === "companies"
             ? await q(t, `id=eq.${cid}&select=*`)
             : await q(t, `company_id=eq.${cid}&select=*`);
-        // Hash undangan tidak ikut cadangan.
+        // Hash undangan + secret worker tidak ikut cadangan.
         await log(cid, me.id, "backup_exported");
         return json({ ok: true, backup });
       }
@@ -698,8 +852,9 @@ Deno.serve(async (req: Request) => {
           `company_id=eq.${cid}&is_agent=eq.true&archived_at=is.null&select=client_key`);
         if (!agents.some((a: any) => a.client_key === clientKey) && agents.length >= 2)
           throw new Error("FREE_LIMIT_AGENTS");
+        const kind = payload.agent_kind === "operator" ? "operator" : "assistant";
         const divs = await q("divisions",
-          `company_id=eq.${cid}&client_key=eq.ai&select=id`);
+          `company_id=eq.${cid}&client_key=eq.${kind === "operator" ? "operator" : "ai"}&select=id`);
         const [agent] = await db("employees?on_conflict=company_id,client_key", {
           method: "POST",
           headers: { prefer: "resolution=merge-duplicates,return=representation" },
@@ -712,7 +867,7 @@ Deno.serve(async (req: Request) => {
             gender: payload.gender === "perempuan" ? "perempuan" : "laki",
             avatar_color: payload.color ?? "#0ea5e9", presence_status: "online",
             agent_instructions: String(payload.instructions ?? "").slice(0, 2000),
-            is_agent: true, archived_at: null,
+            is_agent: true, agent_kind: kind, archived_at: null,
           }),
         });
         await log(cid, me.id, "agent_saved");
@@ -831,16 +986,173 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, results: await runDueSchedules() });
       }
 
+      /* ----- Tahap 4: musik MP3 (atur: HO/admin; dengar: anggota) ----- */
+      case "music_upload_url": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const title = String(payload.title ?? "").trim().slice(0, 120);
+        const size = Number(payload.size_bytes ?? 0);
+        if (!title || !/\.mp3$/i.test(String(payload.file_name ?? "")))
+          throw new Error("MUSIC_NOT_MP3");
+        if (!size || size > MUSIC_MAX) throw new Error("MUSIC_TOO_LARGE");
+        const path = `${payload.company_id}/${crypto.randomUUID()}.mp3`;
+        const res = await fetch(
+          `${SUPABASE_URL}/storage/v1/object/upload/sign/${MUSIC_BUCKET}/${path}`,
+          { method: "POST", headers: { apikey: SERVICE_KEY,
+              authorization: `Bearer ${SERVICE_KEY}`,
+              "content-type": "application/json" }, body: "{}" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.url) throw new Error("MUSIC_UPLOAD_URL_FAILED");
+        return json({ ok: true, storage_path: path,
+          upload_url: `${SUPABASE_URL}/storage/v1${data.url}` });
+      }
+
+      case "music_register": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const path = String(payload.storage_path ?? "");
+        if (!path.startsWith(`${payload.company_id}/`) || !path.endsWith(".mp3"))
+          throw new Error("MUSIC_PATH_INVALID");
+        const size = Number(payload.size_bytes ?? 0);
+        if (!size || size > MUSIC_MAX) throw new Error("MUSIC_TOO_LARGE");
+        const head = await fetch(
+          `${SUPABASE_URL}/storage/v1/object/${MUSIC_BUCKET}/${path}`,
+          { method: "HEAD", headers: { apikey: SERVICE_KEY,
+              authorization: `Bearer ${SERVICE_KEY}` } });
+        if (!head.ok) throw new Error("MUSIC_NOT_UPLOADED");
+        const [track] = await db("music_tracks", { method: "POST",
+          body: JSON.stringify({ company_id: payload.company_id,
+            title: String(payload.title ?? "Lagu").slice(0, 120),
+            storage_path: path, size_bytes: size, created_by: me.id }) });
+        await log(payload.company_id, me.id, "music_added");
+        return json({ ok: true, track: { id: track.id, title: track.title,
+          size_bytes: track.size_bytes, url: await storageSignedUrl(path) } });
+      }
+
+      case "music_delete": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const track = (await q("music_tracks",
+          `id=eq.${payload.track_id}&company_id=eq.${payload.company_id}&select=*`))[0];
+        if (!track) throw new Error("MUSIC_NOT_FOUND");
+        await fetch(`${SUPABASE_URL}/storage/v1/object/${MUSIC_BUCKET}/${track.storage_path}`,
+          { method: "DELETE", headers: { apikey: SERVICE_KEY,
+              authorization: `Bearer ${SERVICE_KEY}` } }).catch(() => {});
+        await db(`music_tracks?id=eq.${track.id}`, { method: "DELETE" });
+        await log(payload.company_id, me.id, "music_deleted");
+        return json({ ok: true });
+      }
+
+      /* ----- Tahap 4: dekorasi (HO/admin) ----- */
+      case "save_decor": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const decor = normalizeDecor(payload.decor ?? {});
+        const rows = Object.entries(decor).map(([room, cfg]: any) => ({
+          company_id: payload.company_id, room_client_key: room,
+          preset: cfg.preset, wall_color: cfg.wall, accent_color: cfg.accent,
+          updated_by: me.id, updated_at: new Date().toISOString(),
+        }));
+        if (rows.length)
+          await db("room_decor?on_conflict=company_id,room_client_key", {
+            method: "POST",
+            headers: { prefer: "resolution=merge-duplicates,return=representation" },
+            body: JSON.stringify(rows),
+          });
+        await log(payload.company_id, me.id, "decor_saved");
+        return json({ ok: true, decor });
+      }
+
+      /* ----- Tahap 4: Operator Web ----- */
+      case "save_operator_site": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const site = validateOperatorSite(payload);
+        const [saved] = payload.site_id
+          ? await db(`operator_sites?id=eq.${payload.site_id}&company_id=eq.${payload.company_id}`,
+              { method: "PATCH", body: JSON.stringify(site) })
+          : await db("operator_sites", { method: "POST",
+              body: JSON.stringify({ company_id: payload.company_id,
+                ...site, approved_by: me.id }) });
+        await log(payload.company_id, me.id, "operator_site_saved");
+        return json({ ok: true, site: saved });
+      }
+
+      case "delete_operator_site": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        await db(`operator_sites?id=eq.${payload.site_id}&company_id=eq.${payload.company_id}`,
+          { method: "DELETE" });
+        await log(payload.company_id, me.id, "operator_site_deleted");
+        return json({ ok: true });
+      }
+
+      case "rotate_worker_secret": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const secret = crypto.randomUUID().replace(/-/g, "") +
+          crypto.randomUUID().replace(/-/g, "");
+        await db("company_worker_secrets?on_conflict=company_id", {
+          method: "POST",
+          headers: { prefer: "resolution=merge-duplicates,return=representation" },
+          body: JSON.stringify({ company_id: payload.company_id,
+            secret_hash: await sha256Hex(secret), updated_by: me.id,
+            updated_at: new Date().toISOString() }),
+        });
+        await log(payload.company_id, me.id, "worker_secret_rotated");
+        // Nilai mentah hanya dikembalikan sekali ini ke HO/admin.
+        return json({ ok: true, worker_secret: secret });
+      }
+
+      case "create_operator_task": {
+        const me = await requireActive(payload.company_id, tid);
+        const cid = payload.company_id;
+        const instruction = String(payload.instruction ?? "").trim().slice(0, 2000);
+        if (!instruction) throw new Error("INSTRUCTION_REQUIRED");
+        const site = payload.site_id
+          ? (await q("operator_sites",
+              `id=eq.${payload.site_id}&company_id=eq.${cid}&select=*`))[0]
+          : null;
+        if (payload.site_id && !site) throw new Error("SITE_NOT_APPROVED");
+        const agent = payload.agent_id
+          ? await findAgent(cid, String(payload.agent_id)) : null;
+        if (agent && agent.agent_kind !== "operator")
+          throw new Error("AGENT_NOT_OPERATOR");
+        const divs = await q("divisions",
+          `company_id=eq.${cid}&client_key=eq.operator&select=id`);
+        const [task] = await db("tasks", { method: "POST", body: JSON.stringify({
+          company_id: cid,
+          client_key: String(payload.client_key || `op-${crypto.randomUUID().slice(0, 8)}`),
+          division_id: divs[0]?.id ?? null, title: instruction.slice(0, 200),
+          assignee_name: agent?.name ?? "Operator Web",
+          assignee_client_key: agent?.client_key ?? "",
+          status: "todo", kind: "operator", operator_status: "queued",
+          operator_site_id: site?.id ?? null, created_by: me.id,
+        }) });
+        const [job] = await db("operator_jobs", { method: "POST",
+          body: JSON.stringify({ company_id: cid, task_id: task.id,
+            site_id: site?.id ?? null,
+            agent_client_key: agent?.client_key ?? "",
+            instruction, status: "queued" }) });
+        await log(cid, me.id, "operator_task_queued");
+        const seen = (await q("company_worker_status",
+          `company_id=eq.${cid}&select=last_seen_at`))[0]?.last_seen_at;
+        return json({ ok: true, job_id: job.id, task_id: task.client_key,
+          operator_status: "queued",
+          worker_connected: !!seen && Date.now() - Date.parse(seen) < 120000 });
+      }
+
       default:
         return json({ error: "UNKNOWN_ACTION" }, 400);
     }
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     const status = msg.startsWith("INITDATA") ? 401
-      : msg === "ADMIN_ONLY" || msg === "NOT_ACTIVE_MEMBER" ? 403
+      : msg === "ADMIN_ONLY" || msg === "NOT_ACTIVE_MEMBER" ||
+        msg === "WORKER_SECRET_INVALID" ? 403
       : msg.includes("FREE_LIMIT") || msg.includes("INVITE_") ||
         msg.includes("ATTENDANCE_") || msg === "AI_NOT_CONFIGURED" ? 409
-      : /^(PROVIDER|BASE_URL|DRIVE_URL|MODEL|API_KEY|MESSAGE|TITLE|PROMPT)_/.test(msg) ? 400
+      : /^(PROVIDER|BASE_URL|DRIVE_URL|MODEL|API_KEY|MESSAGE|TITLE|PROMPT|MUSIC|SITE|INSTRUCTION|JOB|AGENT)_/.test(msg) ? 400
       : msg.startsWith("AI_PROVIDER_") ? 502 : 500;
     return json({ error: msg }, status);
   }
