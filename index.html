@@ -36,6 +36,9 @@
   #stage{position:absolute;inset:0}
   #stage canvas{display:block}
   .stage-hint{position:absolute;left:10px;bottom:10px;background:rgba(10,20,40,.55);color:#fff;font-size:12px;padding:6px 10px;border-radius:999px;pointer-events:none;max-width:calc(100% - 20px)}
+  #btn-fullscreen{position:absolute;left:10px;top:10px;z-index:5;background:var(--accent);color:#fff;border:none;font-weight:700;padding:9px 14px;border-radius:999px;box-shadow:var(--shadow);font-size:13.5px}
+  #stage-wrap:fullscreen{width:100%;height:100%;border-radius:0}
+  #stage-wrap.fs-fallback{position:fixed;inset:0;z-index:90;width:100dvw;height:100dvh;border-radius:0}
   .stage-badge{position:absolute;right:10px;top:10px;background:var(--panel);color:var(--text);font-size:12px;padding:6px 10px;border-radius:999px;box-shadow:var(--shadow)}
   aside{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;min-height:420px}
   nav.tabs{display:flex;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
@@ -117,6 +120,7 @@
 <main>
   <section id="stage-wrap">
     <div id="stage"></div>
+    <button id="btn-fullscreen" type="button">⛶ <span data-i18n="fullscreen">Layar Penuh</span></button>
     <div class="stage-badge" id="online-badge"></div>
     <div class="stage-hint" data-i18n="hint">Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail</div>
   </section>
@@ -291,8 +295,8 @@ const empById=id=>S.employees.find(e=>e.id===id);
 
 /* ---------- Bahasa ---------- */
 const L={
- id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang'},
- en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 1: single-company demo. Telegram login, multiple companies, and AI agents come in later stages.',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset'}
+ id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang'},
+ en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 1: single-company demo. Telegram login, multiple companies, and AI agents come in later stages.',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset'}
 };
 const t=k=>(L[S.lang]||L.id)[k]||k;
 function applyLang(){
@@ -314,11 +318,11 @@ const camera=new THREE.PerspectiveCamera(46,1,.1,200);
 camera.position.set(0,15,21);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.target.set(0,1.2,0); controls.enableDamping=true; controls.dampingFactor=.08;
-controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=48;
+controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=85;
 let userMovedCam=false; controls.addEventListener("start",()=>userMovedCam=true);
 function fitCamera(){ if(userMovedCam)return; const a=(wrap.clientWidth||800)/(wrap.clientHeight||500);
-  const d=a<0.75?33:a<1.1?27:a<1.5?23:20.5;
-  camera.position.set(0,d*0.62,d*0.82); controls.target.set(0,1.1,0.2); }
+  const d=Math.min(64,Math.max(22,30/a));
+  camera.position.set(0,d*0.56,d*0.86); controls.target.set(0,0.9,-0.7); }
 scene.add(new THREE.HemisphereLight(0xffffff,0xbcd3f5,1.2));
 const sun=new THREE.DirectionalLight(0xffffff,1.6);
 sun.position.set(8,16,10); sun.castShadow=true;
@@ -475,6 +479,54 @@ function buildPlant(scale=1){
   g.scale.setScalar(scale); return g;
 }
 
+function roomSign(text,colorHex){
+  const cv=document.createElement('canvas'); cv.width=1024; cv.height=224;
+  const c=cv.getContext('2d');
+  c.fillStyle=colorHex; c.beginPath(); c.roundRect(4,4,1016,216,42); c.fill();
+  c.strokeStyle='rgba(255,255,255,.85)'; c.lineWidth=8;
+  c.beginPath(); c.roundRect(18,18,988,188,32); c.stroke();
+  let size=104; c.textAlign='center'; c.textBaseline='middle';
+  do{ c.font=`800 ${size}px system-ui,sans-serif`; size-=6; }
+  while(c.measureText(text).width>920&&size>40);
+  c.fillStyle='#ffffff'; c.fillText(text,512,118);
+  const tex=new THREE.CanvasTexture(cv); tex.anisotropy=8;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(4.1,.9),
+    new THREE.MeshBasicMaterial({map:tex,transparent:true}));
+  return m;
+}
+function buildShelf(accent){
+  const g=new THREE.Group();
+  g.add(box(1.25,1.9,.34,0xffffff,0,.95,0,.6));
+  const bookCols=[0xef4444,0xf59e0b,0x22c55e,0x3b82f6,0xec4899,0x8b5cf6];
+  for(let sh=0;sh<3;sh++){
+    g.add(box(1.12,.05,.30,accent,0,.38+sh*.58,.03,.6));
+    for(let i=0;i<6;i++){
+      const h=.34+((i*7+sh*3)%3)*.05;
+      g.add(box(.13,h,.22,bookCols[(i+sh*2)%6],-.46+i*.185,.40+sh*.58+h/2,.04,.7));
+    }
+  }
+  return g;
+}
+function buildSofa(accent){
+  const g=new THREE.Group();
+  g.add(box(1.7,.42,.72,accent,0,.36,0,.85));
+  g.add(box(1.7,.72,.20,accent,0,.78,-.30,.85));
+  [-.92,.92].forEach(x=>g.add(box(.24,.62,.72,accent,x,.55,0,.85)));
+  [-.42,.42].forEach(x=>g.add(box(.72,.16,.60,0xffffff,x,.62,.03,.9)));
+  return g;
+}
+function buildBoard(accent){
+  const g=new THREE.Group();
+  g.add(box(2.5,1.35,.07,0xffffff,0,0,0,.5));
+  g.add(box(2.62,1.47,.04,accent,0,0,-.03,.5));
+  const noteCols=[0xfde68a,0xfbcfe8,0xbfdbfe,0xbbf7d0,0xfed7aa,0xe9d5ff];
+  for(let i=0;i<6;i++){
+    const n=box(.34,.34,.02,noteCols[i],-.85+(i%3)*.85,.28-Math.floor(i/3)*.58,.055,.9);
+    n.rotation.z=(i%2?1:-1)*.06; g.add(n);
+  }
+  return g;
+}
+
 let office=null, actors=new Map(); // empId -> actor
 function buildOffice(){
   if(office){scene.remove(office); office.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
@@ -482,7 +534,7 @@ function buildOffice(){
   office=new THREE.Group(); scene.add(office);
   const dark=S.dark, accent=new THREE.Color(S.color);
   scene.background=new THREE.Color(dark?0x101c33:0xeaf2fb);
-  scene.fog=new THREE.Fog(dark?0x101c33:0xeaf2fb,34,70);
+  scene.fog=new THREE.Fog(dark?0x101c33:0xeaf2fb,60,130);
   // floor
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(46,30),mat(dark?0x1b2a47:0xf3f7fd,.95));
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; office.add(floor);
@@ -503,40 +555,119 @@ function buildOffice(){
   sign.scale.multiplyScalar(2.6); sign.position.set(0,6.7,-7.0); office.add(sign);
 
   const divs=S.divisions.length?S.divisions:[{id:'x',name:'-',color:S.color}];
-  const zoneW=6.9;
-  divs.forEach((div,di)=>{
-    const cx=(di-(divs.length-1)/2)*zoneW;
-    const dc=new THREE.Color(div.color||S.color);
-    const rug=new THREE.Mesh(new THREE.CircleGeometry(3.12,40),
-      new THREE.MeshStandardMaterial({color:dc,roughness:.95,transparent:true,opacity:dark?.30:.20}));
-    rug.rotation.x=-Math.PI/2; rug.position.set(cx,.02,1.0); rug.receiveShadow=true; office.add(rug);
-    const ring=new THREE.Mesh(new THREE.RingGeometry(3.05,3.17,48),
-      new THREE.MeshBasicMaterial({color:dc,side:THREE.DoubleSide}));
-    ring.rotation.x=-Math.PI/2; ring.position.set(cx,.03,1.0); office.add(ring);
-    const label=textSprite(div.name,{size:46,bg:'#'+dc.getHexString(),fg:'#ffffff'});
-    label.scale.multiplyScalar(1.75); label.position.set(cx,3.55,-2.1); office.add(label);
-    const plant=buildPlant(.95); plant.position.set(cx-3.1,0,-1.9); office.add(plant);
-    const plant2=buildPlant(.75); plant2.position.set(cx+3.15,0,2.9); office.add(plant2);
+  const ROOM_W=7.3, ROOM_BACK=-5.0, ROOM_FRONT=2.4, WALL_H=2.45;
+  const totalW=divs.length*ROOM_W;
+  // corridor floor in front of the rooms
+  const corridor=box(totalW+.6,.07,3.4,dark?0x24365a:0xe2ecfa,0,.035,ROOM_FRONT+1.7,.95);
+  corridor.castShadow=false; office.add(corridor);
+  const corridorTrim=box(totalW+.6,.09,.16,accent.getHex(),0,.05,ROOM_FRONT+3.36,.7);
+  corridorTrim.castShadow=false; office.add(corridorTrim);
 
+  divs.forEach((div,di)=>{
+    const cx=(di-(divs.length-1)/2)*ROOM_W;
+    const dc=new THREE.Color(div.color||S.color);
+    const dcHex='#'+dc.getHexString();
+    const wallC=dark?0x1d2c4a:0xf6f9ff;
+    const glassMat=new THREE.MeshStandardMaterial({color:dark?0x2b4a73:0xbfe0f7,roughness:.15,
+      metalness:.05,transparent:true,opacity:dark?.45:.38});
+    const room=new THREE.Group(); office.add(room);
+
+    // distinct room floor (tinted per division) + rug
+    const floorTint=dc.clone().lerp(new THREE.Color(dark?0x141f36:0xffffff),dark?.72:.80);
+    const rf=box(ROOM_W-.12,.09,ROOM_FRONT-ROOM_BACK,floorTint.getHex(),cx,.045,(ROOM_BACK+ROOM_FRONT)/2,.95);
+    rf.castShadow=false; room.add(rf);
+    const rug=new THREE.Mesh(new THREE.CircleGeometry(2.35,40),
+      new THREE.MeshStandardMaterial({color:dc,roughness:.95,transparent:true,opacity:dark?.34:.22}));
+    rug.rotation.x=-Math.PI/2; rug.position.set(cx,.105,-1.5); rug.receiveShadow=true; room.add(rug);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(2.28,2.40,48),
+      new THREE.MeshBasicMaterial({color:dc,side:THREE.DoubleSide}));
+    ring.rotation.x=-Math.PI/2; ring.position.set(cx,.115,-1.5); room.add(ring);
+
+    // back wall of the room with window + board + clock
+    const back=box(ROOM_W,3.35,.18,wallC,cx,1.675,ROOM_BACK,.95); back.castShadow=false; room.add(back);
+    const win=box(3.6,1.5,.06,dark?0x1d3a5f:0xcfe8ff,cx-1.35,2.35,ROOM_BACK+.11,.25);
+    win.material.emissive=new THREE.Color(dark?0x12365e:0x9fd4ff);
+    win.material.emissiveIntensity=dark?.5:.6; win.castShadow=false; room.add(win);
+    room.add(box(3.72,.1,.08,0xffffff,cx-1.35,3.12,ROOM_BACK+.12));
+    room.add(box(.1,1.56,.08,0xffffff,cx-1.35,2.35,ROOM_BACK+.12));
+    const board=buildBoard(dc.getHex()); board.position.set(cx+1.95,1.95,ROOM_BACK+.16); room.add(board);
+    const clockFace=cyl(.30,.30,.06,0xffffff,cx+3.05,2.95,ROOM_BACK+.14);
+    clockFace.rotation.x=Math.PI/2; room.add(clockFace);
+    room.add(box(.045,.20,.03,0x1f2937,cx+3.05,3.03,ROOM_BACK+.19));
+    const hand=box(.04,.15,.03,0x1f2937,cx+3.11,2.95,ROOM_BACK+.19); hand.rotation.z=-1.1; room.add(hand);
+
+    // side partition walls (shared look, coloured top trim)
+    [-ROOM_W/2,ROOM_W/2].forEach(off=>{
+      const px=cx+off;
+      const part=box(.16,WALL_H,ROOM_FRONT-ROOM_BACK,wallC,px,WALL_H/2,(ROOM_BACK+ROOM_FRONT)/2,.95);
+      part.castShadow=false; room.add(part);
+      room.add(box(.22,.14,ROOM_FRONT-ROOM_BACK,dc.getHex(),px,WALL_H+.05,(ROOM_BACK+ROOM_FRONT)/2,.7));
+      // glass strip high on partition so rooms still read as enclosed
+      const strip=new THREE.Mesh(new THREE.BoxGeometry(.05,.62,ROOM_FRONT-ROOM_BACK-1.2),glassMat);
+      strip.position.set(px,WALL_H-.48,(ROOM_BACK+ROOM_FRONT)/2); room.add(strip);
+    });
+
+    // front wall: solid lower + glass upper, with a real door opening in the middle
+    const DOOR_W=1.5, segW=(ROOM_W-DOOR_W)/2;
+    [-1,1].forEach(side=>{
+      const sx=cx+side*(DOOR_W/2+segW/2);
+      const lower=box(segW,1.02,.16,wallC,sx,.51,ROOM_FRONT,.95); lower.castShadow=false; room.add(lower);
+      room.add(box(segW,.12,.2,dc.getHex(),sx,1.06,ROOM_FRONT,.7));
+      const glass=new THREE.Mesh(new THREE.BoxGeometry(segW,WALL_H-1.14,.05),glassMat);
+      glass.position.set(sx,(WALL_H+1.12)/2,ROOM_FRONT); room.add(glass);
+      room.add(box(segW,.12,.2,dc.getHex(),sx,WALL_H+.04,ROOM_FRONT,.7));
+      // mullions
+      for(let i=1;i<3;i++) room.add(box(.07,WALL_H-1.14,.08,0xffffff,sx-segW/2+i*segW/3,(WALL_H+1.12)/2,ROOM_FRONT));
+    });
+    // door frame + lintel + open door panel + mat
+    [-DOOR_W/2,DOOR_W/2].forEach(off=>room.add(box(.14,WALL_H,.22,dc.getHex(),cx+off,WALL_H/2,ROOM_FRONT,.6)));
+    room.add(box(DOOR_W+.3,.34,.2,wallC,cx,WALL_H-.17,ROOM_FRONT,.95));
+    room.add(box(DOOR_W+.3,.12,.22,dc.getHex(),cx,WALL_H+.04,ROOM_FRONT,.7));
+    const hinge=new THREE.Group(); hinge.position.set(cx-DOOR_W/2+.07,0,ROOM_FRONT);
+    const panel=box(DOOR_W-.14,2.05,.07,dc.clone().lerp(new THREE.Color(0xffffff),.25).getHex(),(DOOR_W-.14)/2,1.06,0,.6);
+    hinge.add(panel);
+    const panelWin=new THREE.Mesh(new THREE.BoxGeometry(.72,.8,.03),glassMat);
+    panelWin.position.set((DOOR_W-.14)/2,1.52,.05); hinge.add(panelWin);
+    hinge.add(ball(.06,0xfbbf24,DOOR_W-.32,1.02,.09));
+    hinge.rotation.y=-1.05; room.add(hinge); // door standing open into the room
+    const matDoor=box(1.7,.04,.8,dc.getHex(),cx,.10,ROOM_FRONT+.55,.95); matDoor.castShadow=false; room.add(matDoor);
+
+    // big readable room sign above the front wall
+    const sign=roomSign(div.name,dcHex);
+    sign.position.set(cx,WALL_H+.78,ROOM_FRONT+.14); room.add(sign);
+    [-1.7,1.7].forEach(off=>room.add(box(.09,.62,.09,0x94a3b8,cx+off,WALL_H+.28,ROOM_FRONT+.08,.5)));
+
+    // furniture per room: shelf, sofa, plants, lamp
+    const shelf=buildShelf(dc.getHex()); shelf.position.set(cx-2.85,0,ROOM_BACK+.42); room.add(shelf);
+    const sofa=buildSofa(dc.getHex()); sofa.position.set(cx+2.35,0,ROOM_BACK+.62); room.add(sofa);
+    const plant=buildPlant(.95); plant.position.set(cx-3.15,0,ROOM_FRONT-.62); room.add(plant);
+    const plant2=buildPlant(.75); plant2.position.set(cx+3.2,0,ROOM_FRONT-.55); room.add(plant2);
+    const lampPole=cyl(.035,.035,1.65,0x64748b,cx+3.25,.83,-2.2); room.add(lampPole);
+    const shade=cone(.30,.42,0xfde68a,cx+3.25,1.82,-2.2); shade.rotation.x=Math.PI;
+    shade.material.emissive=new THREE.Color(0xf59e0b); shade.material.emissiveIntensity=.35; room.add(shade);
+
+    const doorIn=new THREE.Vector3(cx,0,ROOM_FRONT-.85);
+    const doorOut=new THREE.Vector3(cx,0,ROOM_FRONT+1.55);
     const emps=S.employees.filter(e=>e.div===div.id);
     emps.forEach((emp,i)=>{
       const col=i%3, row=Math.floor(i/3);
-      const x=cx+(col-1)*2.25, z=.5+row*2.9;
-      const desk=buildDesk(dc.getHex()); desk.position.set(x,0,z); office.add(desk);
+      const x=cx+(col-1)*2.2, z=-2.55+row*2.45;
+      const desk=buildDesk(dc.getHex()); desk.position.set(x,0,z); room.add(desk);
       const av=buildAvatar(emp);
       av.group.position.set(x,0,z-.95);
       av.group.traverse(o=>{o.userData.empId=emp.id;});
-      office.add(av.group);
+      room.add(av.group);
       const nameTag=textSprite(emp.name,{size:42}); nameTag.scale.multiplyScalar(1.45);
       nameTag.position.set(0,2.62,0); av.group.add(nameTag);
       const statusColor={online:0x22c55e,sibuk:0xef4444,istirahat:0xf59e0b,offline:0x94a3b8}[emp.status]||0x94a3b8;
       const dot=ball(.09,statusColor,.78,2.50,0); dot.castShadow=false; av.group.add(dot);
       actors.set(emp.id,{emp,...av,home:new THREE.Vector3(x,0,z-.95),mode:'work',
-        phase:Math.random()*Math.PI*2,bubble:null,bubbleUntil:0,waitUntil:0,target:null});
+        phase:Math.random()*Math.PI*2,bubble:null,bubbleUntil:0,waitUntil:0,target:null,path:null,
+        doorIn,doorOut});
     });
   });
   // spare plants front corners
-  [[-11,4.6],[11,4.6],[-11,-4.5],[11,-4.5]].forEach(([x,z])=>{const p=buildPlant(1.15);p.position.set(x,0,z);office.add(p);});
+  [[-11.6,4.9],[11.6,4.9],[-11.6,-4.5],[11.6,-4.5]].forEach(([x,z])=>{const p=buildPlant(1.15);p.position.set(x,0,z);office.add(p);});
   applyQuality();
 }
 function applyQuality(){
@@ -568,7 +699,10 @@ function animate(){
     if(a.mode==='walk'&&a.target){
       const p=a.group.position, d=a.target.clone().sub(p); d.y=0;
       const dist=d.length();
-      if(dist<.12){ a.mode='wait'; a.waitUntil=t+3.2; a.group.rotation.y=a.faceY??0; }
+      if(dist<.14){
+        if(a.path&&a.path.length){ a.target=a.path.shift(); }
+        else{ a.mode='wait'; a.waitUntil=t+3.2; a.group.rotation.y=a.faceY??0; }
+      }
       else{
         d.normalize(); p.addScaledVector(d,Math.min(dist,dt*2.4));
         p.y=Math.abs(Math.sin(t*11+a.phase))*.09;
@@ -578,7 +712,13 @@ function animate(){
       }
     }else if(a.mode==='wait'){
       a.group.position.y=0;
-      if(t>a.waitUntil){a.mode='walk';a.target=a.home.clone();a.faceY=0;}
+      if(t>a.waitUntil){
+        const p=a.group.position;
+        const sameRoom=Math.abs(p.x-a.home.x)<3.6&&p.z<2.4;
+        a.path=sameRoom?[a.home.clone()]
+          :[a.doorOut.clone(),a.doorIn.clone(),a.home.clone()];
+        a.target=a.path.shift(); a.mode='walk'; a.faceY=0;
+      }
     }else{
       a.group.position.y=0;
       if(Math.abs(a.group.rotation.y)>.01)a.group.rotation.y*=.85;
@@ -602,6 +742,33 @@ renderer.domElement.addEventListener('pointerup',e=>{
   const hits=ray.intersectObjects([...actors.values()].map(a=>a.group),true);
   const hit=hits.find(h=>h.object.userData.empId);
   if(hit)openDetail(hit.object.userData.empId);
+});
+
+
+/* fullscreen office view (HP + komputer, fallback bila browser menolak) */
+const fsBtn=$('btn-fullscreen');
+function fsActive(){return !!document.fullscreenElement||wrap.classList.contains('fs-fallback');}
+function fsLabel(){fsBtn.innerHTML='⛶ <span>'+esc(fsActive()?t('exitFs'):t('fullscreen'))+'</span>';}
+fsBtn.addEventListener('click',async()=>{
+  if(document.fullscreenElement||wrap.classList.contains('fs-fallback')){
+    wrap.classList.remove('fs-fallback');
+    if(document.fullscreenElement){try{await document.exitFullscreen();}catch(e){}}
+  }else{
+    let ok=false;
+    if(wrap.requestFullscreen){
+      try{
+        await Promise.race([wrap.requestFullscreen(),
+          new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),700))]);
+        ok=!!document.fullscreenElement;
+      }catch(e){ok=!!document.fullscreenElement;}
+    }
+    if(!ok)wrap.classList.add('fs-fallback');
+  }
+  fsLabel(); setTimeout(resize,120);
+});
+document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement)wrap.classList.remove('fs-fallback');
+  fsLabel(); setTimeout(resize,120);
 });
 
 /* ---------- UI render ---------- */
@@ -677,7 +844,7 @@ function renderSettings(){
   $('set-quality').value=S.quality; $('set-lang').value=S.lang;
   $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
 }
-function renderAll(){applyLang();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderSettings();}
+function renderAll(){applyLang();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderSettings();}
 function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
 
 /* detail sheet */
@@ -808,7 +975,11 @@ $('chat-form').addEventListener('submit',ev=>{
       const target=actors.get(mentionId);
       if(target){
         const tp=target.group.position;
-        a.target=new THREE.Vector3(tp.x+(a.home.x>=tp.x?1.35:-1.35),0,tp.z+.4);
+        const dest=new THREE.Vector3(tp.x+(a.home.x>=tp.x?1.35:-1.35),0,tp.z+.55);
+        const sameRoom=sender.div===target.emp.div;
+        a.path=sameRoom?[dest]
+          :[a.doorIn.clone(),a.doorOut.clone(),target.doorOut.clone(),target.doorIn.clone(),dest];
+        a.target=a.path.shift();
         a.faceY=a.home.x>=tp.x?-Math.PI/2:Math.PI/2;
         a.mode='walk';
       }
