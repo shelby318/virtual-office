@@ -135,6 +135,8 @@
       <button data-tab="pengumuman" data-i18n="tabAnn">Pengumuman</button>
       <button data-tab="chat" data-i18n="tabChat">Chat</button>
       <button data-tab="ai">🤖 Asisten AI</button>
+      <button data-tab="operator" data-i18n="tabOperator">🖥️ Operator Web</button>
+      <button data-tab="musik" data-i18n="tabMusic">🎵 Musik &amp; Dekor</button>
       <button data-tab="pengaturan" data-i18n="tabSet">Pengaturan</button>
     </nav>
 
@@ -279,6 +281,96 @@
       <a id="drive-link" href="#" target="_blank" rel="noopener" class="hidden">Buka Google Drive Perusahaan</a>
     </div>
 
+    <!-- OPERATOR WEB -->
+    <div class="tab-page" id="page-operator">
+      <h2 data-i18n="opTitle">🖥️ Ruang Operator Web</h2>
+      <p class="muted" id="operator-note">Browser agent tidak berjalan di Supabase. Tugas masuk antrean dan dikerjakan worker browser eksternal admin; tanpa worker terhubung, tugas tetap antre.</p>
+      <p class="muted" id="worker-status">Worker eksternal: belum terhubung.</p>
+      <div class="row"><span class="grow" style="font-weight:700">Agent Operator</span>
+        <button class="primary small" id="btn-add-operator">+ Agent Operator</button></div>
+      <form id="operator-form" class="form-box hidden">
+        <div style="font-weight:700">Tambah Agent Operator</div>
+        <input type="hidden" id="o-id">
+        <label>Nama agent</label><input id="o-name" required maxlength="40" placeholder="mis. Opra">
+        <label>Jabatan</label><input id="o-role" maxlength="40" placeholder="Operator Web">
+        <label>Instruksi agent</label><textarea id="o-instructions" rows="2" maxlength="2000"></textarea>
+        <label>Tema avatar</label>
+        <select id="o-theme"><option value="monster">👾 Monster lucu</option><option value="manusia">🧑 Manusia</option><option value="anak">🧒 Anak kecil</option><option value="pet">🐱 Pet</option></select>
+        <label>Jenis kelamin</label>
+        <select id="o-gender"><option value="laki">Laki-laki</option><option value="perempuan">Perempuan</option></select>
+        <label>Warna avatar</label><input type="color" id="o-color" value="#7c3aed" style="height:42px;padding:4px">
+        <div class="row" style="margin-top:10px"><button type="submit" class="primary grow">Simpan Agent Operator</button>
+        <button type="button" id="operator-cancel">Batal</button></div>
+      </form>
+      <div id="operator-agent-list" style="margin:10px 0"></div>
+
+      <h2 style="margin-top:18px">🌐 Website yang Disetujui Admin</h2>
+      <p class="muted">Hanya HO/admin yang mengatur. Isi label akun saja — jangan pernah memasukkan kata sandi.</p>
+      <form id="site-form" class="form-box">
+        <input type="hidden" id="site-id">
+        <label>Nama website</label><input id="site-name" required maxlength="80" placeholder="mis. Dashboard Toko">
+        <label>URL (https)</label><input id="site-url" required placeholder="https://…" autocomplete="off">
+        <label>Label akun</label><input id="site-account" maxlength="80" placeholder="mis. akun admin toko" autocomplete="off">
+        <button class="primary" type="submit" style="margin-top:10px;width:100%">Simpan Website</button>
+      </form>
+      <div id="site-list" style="margin-top:10px"></div>
+
+      <h2 style="margin-top:18px">📌 Tugas Operator Web</h2>
+      <form id="operator-task-form" class="form-box">
+        <label>Agent operator</label><select id="op-task-agent"></select>
+        <label>Website tujuan</label><select id="op-task-site"></select>
+        <label>Instruksi tugas</label><textarea id="op-task-text" rows="2" required maxlength="2000" placeholder="Apa yang harus dikerjakan di website itu?"></textarea>
+        <button class="primary" type="submit" style="margin-top:10px;width:100%">Masukkan ke Antrean</button>
+      </form>
+      <div id="operator-job-list" style="margin-top:10px"></div>
+
+      <div id="worker-secret-box">
+        <h2 style="margin-top:18px">🔑 Secret Worker (HO/Admin)</h2>
+        <p class="muted">Worker browser eksternal memakai secret ini untuk mengambil tugas. Nilai hanya ditampilkan sekali saat dibuat; karyawan tidak bisa melihatnya.</p>
+        <button id="btn-worker-secret">Buat/Rotasi Secret Worker</button>
+        <p class="muted" id="worker-secret-out" style="word-break:break-all"></p>
+      </div>
+    </div>
+
+    <!-- MUSIK & DEKOR -->
+    <div class="tab-page" id="page-musik">
+      <h2 data-i18n="musicTitle">🎵 Pemutar Musik Ruangan</h2>
+      <p class="muted" id="music-note">Musik MP3 diunggah manual dan hanya diatur HO/admin (maks 10 MB per lagu).</p>
+      <div class="card">
+        <div class="title" id="music-now">Belum ada lagu dipilih</div>
+        <audio id="music-audio" preload="metadata" style="width:100%;margin-top:8px"></audio>
+        <div class="row wrap" style="margin-top:8px">
+          <button id="music-prev">⏮ Sebelumnya</button>
+          <button class="primary" id="music-play">▶ Putar</button>
+          <button id="music-next">Berikutnya ⏭</button>
+        </div>
+      </div>
+      <form id="music-form" class="form-box">
+        <label>Judul lagu</label><input id="music-title" maxlength="120" placeholder="Judul MP3">
+        <label>File MP3 (maks 10 MB)</label>
+        <input id="music-file" type="file" accept="audio/mpeg,.mp3">
+        <button class="primary" type="submit" style="margin-top:10px;width:100%">Unggah MP3</button>
+      </form>
+      <div id="music-list" style="margin-top:10px"></div>
+
+      <h2 style="margin-top:18px" data-i18n="decorTitle">🛋️ Editor Dekorasi Ruangan</h2>
+      <p class="muted">Pilihan siap pakai per ruangan, hanya HO/admin yang mengubah.</p>
+      <form id="decor-form" class="form-box">
+        <label>Ruangan</label><select id="decor-room"></select>
+        <label>Preset dekorasi</label>
+        <select id="decor-preset">
+          <option value="standar">Standar</option>
+          <option value="hangat">Hangat</option>
+          <option value="minimal">Minimal</option>
+          <option value="ceria">Ceria</option>
+        </select>
+        <label>Warna dinding</label><input type="color" id="decor-wall" value="#f6f9ff" style="height:42px;padding:4px">
+        <label>Warna aksen furnitur</label><input type="color" id="decor-accent" value="#0ea5e9" style="height:42px;padding:4px">
+        <button class="primary" type="submit" style="margin-top:10px;width:100%">Simpan Dekorasi</button>
+      </form>
+      <div id="decor-list" style="margin-top:10px"></div>
+    </div>
+
     <!-- PENGATURAN -->
     <div class="tab-page" id="page-pengaturan">
       <h2 data-i18n="setTitle">Pengaturan Perusahaan</h2>
@@ -292,7 +384,7 @@
         <option value="ringan" data-i18n="qLow">Ringan (HP lemah)</option>
       </select>
       <label data-i18n="language">Bahasa</label>
-      <select id="set-lang"><option value="id">Indonesia</option><option value="en">English</option></select>
+      <select id="set-lang"><option value="id">Indonesia</option><option value="en">English</option><option value="su">Basa Sunda</option><option value="jv">Basa Jawa</option></select>
       <div style="height:16px"></div>
       <div class="row wrap">
         <button id="btn-export" data-i18n="export">⬇ Ekspor JSON</button>
@@ -351,7 +443,7 @@
         <button class="primary" id="btn-drive-save" style="margin-top:8px;width:100%">Simpan Link Drive</button>
       </div>
       <p class="muted" data-i18n="saveNote">Semua perubahan tersimpan otomatis di perangkat ini (localStorage).</p>
-      <p class="muted" data-i18n="stageNote">Tahap 3: Ruang Asisten AI dan jadwal agent. API key hanya disimpan di server.</p>
+      <p class="muted" data-i18n="stageNote">Tahap 4: Sunda/Jawa, musik MP3, dekorasi, dan Ruang Operator Web (worker eksternal).</p>
     </div>
   </aside>
 </main>
@@ -378,6 +470,7 @@ const KEY='virtual-office-v1';
 const VO_CONFIG={supabaseFunctionUrl:'https://zmtnggwlcegnxfpqpsua.supabase.co/functions/v1/virtual-office-api',supabaseAnonKey:'sb_publishable_ZESWBG-xmAPsvjZlwhXoIA_y6TEF40a',telegramBotUsername:'virtual_office_id_bot'};
 let serverMode=false,serverCompany=null,serverMe=null,serverMembers=[],serverAttendance=null,applyingServer=false,syncTimer=null;
 let serverAi={configured:false,provider:'',model:''},serverSchedules=[];
+let serverMusic=[],serverSites=[],serverJobs=[],serverWorkerConnected=false,serverWorkerName='';
 const uid=()=>Math.random().toString(36).slice(2,9);
 function defaultState(){return {
   company:'Nusantara Kreatif', color:'#2563eb', dark:false, lang:'id', quality:'tinggi', guided:false,
@@ -385,7 +478,8 @@ function defaultState(){return {
     {id:'ho',name:'Head Office',color:'#2563eb'},
     {id:'mkt',name:'Marketing',color:'#f59e0b'},
     {id:'med',name:'Medsos Team',color:'#ec4899'},
-    {id:'ai',name:'Ruang Asisten AI',color:'#0ea5e9'}],
+    {id:'ai',name:'Ruang Asisten AI',color:'#0ea5e9'},
+    {id:'operator',name:'Ruang Operator Web',color:'#7c3aed'}],
   employees:[
     {id:uid(),name:'Raka Pradana',role:'Head Office',div:'ho',theme:'manusia',gender:'laki',color:'#2563eb',status:'online',task:'Memimpin rapat pagi',wa:'6281200000001',tg:'raka_contoh',email:'raka@contoh.id'},
     {id:uid(),name:'Sinta Dewi',role:'Marketing Lead',div:'mkt',theme:'manusia',gender:'perempuan',color:'#f59e0b',status:'online',task:'Menyiapkan kampanye bulan ini',wa:'6281200000002',tg:'sinta_contoh',email:'sinta@contoh.id'},
@@ -400,9 +494,9 @@ function defaultState(){return {
     {id:uid(),title:'Laporan mingguan perusahaan',div:'ho',assignee:'Raka Pradana',status:'todo'}],
   announcements:[{id:uid(),text:'Selamat datang di kantor virtual! Rapat umum setiap Senin pukul 09.00.',at:Date.now()}],
   chat:[{id:uid(),from:'Raka Pradana',text:'Selamat pagi semua, selamat bekerja!',at:Date.now()}],
-  agentSchedules:[],agentChat:[],driveUrl:''
+  agentSchedules:[],agentChat:[],driveUrl:'',decor:{},musicTracks:[],operatorSites:[],operatorJobs:[]
 };}
-function normalizeEmployees(list){(list||[]).forEach(e=>{if(e.gender!=='perempuan')e.gender='laki';e.is_agent=!!e.is_agent;if(e.is_agent)e.div='ai';});return list;}
+function normalizeEmployees(list){(list||[]).forEach(e=>{if(e.gender!=='perempuan')e.gender='laki';e.is_agent=!!e.is_agent;e.agent_kind=e.agent_kind==='operator'?'operator':'assistant';if(e.is_agent)e.div=e.agent_kind==='operator'?'operator':'ai';});return list;}
 const SECRET_RE=/(api[_-]?key|secret|token|password|ciphertext)/i;
 function sanitizeForClient(v){
   if(Array.isArray(v))return v.map(sanitizeForClient);
@@ -412,6 +506,12 @@ function sanitizeForClient(v){
 function normalizeState(){
   if(!Array.isArray(S.divisions))S.divisions=defaultState().divisions;
   if(!S.divisions.some(d=>d.id==='ai'))S.divisions.push({id:'ai',name:'Ruang Asisten AI',color:'#0ea5e9'});
+  if(!S.divisions.some(d=>d.id==='operator'))S.divisions.push({id:'operator',name:'Ruang Operator Web',color:'#7c3aed'});
+  if(!S.decor||typeof S.decor!=='object')S.decor={};
+  if(!Array.isArray(S.musicTracks))S.musicTracks=[];
+  if(!Array.isArray(S.operatorSites))S.operatorSites=[];
+  if(!Array.isArray(S.operatorJobs))S.operatorJobs=[];
+  if(!['id','en','su','jv'].includes(S.lang))S.lang='id';
   if(!Array.isArray(S.agentSchedules))S.agentSchedules=[];
   if(!Array.isArray(S.agentChat))S.agentChat=[];
   if(typeof S.driveUrl!=='string')S.driveUrl='';
@@ -429,14 +529,18 @@ const empById=id=>S.employees.find(e=>e.id===id);
 
 /* ---------- Bahasa ---------- */
 const L={
- id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Laki-laki',female:'Perempuan',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 3: Ruang Asisten AI dan jadwal agent. API key hanya disimpan di server.',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang'},
- en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fGender:'Gender',male:'Male',female:'Female',genderL:'Gender',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 3: AI Assistant Room and agent schedules. API keys live only on the server.',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset'}
+ id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Laki-laki',female:'Perempuan',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 4: Sunda/Jawa, musik MP3, dekorasi, dan Ruang Operator Web (worker eksternal).',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Ruang Operator Web',musicTitle:'🎵 Pemutar Musik Ruangan',decorTitle:'🛋️ Editor Dekorasi Ruangan',queued:'Antre',running:'Dikerjakan',failed:'Gagal'},
+ en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fGender:'Gender',male:'Male',female:'Female',genderL:'Gender',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 4: Sundanese/Javanese, MP3 music, decor, and Web Operator Room (external worker).',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset',tabOperator:'🖥️ Web Operator',tabMusic:'🎵 Music & Decor',opTitle:'🖥️ Web Operator Room',musicTitle:'🎵 Room Music Player',decorTitle:'🛋️ Room Decor Editor',queued:'Queued',running:'Running',failed:'Failed'},
+ su:{hint:'Geser pikeun muter • cubit/scroll pikeun zoom • ketuk avatar pikeun detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Béwara',tabChat:'Obrolan',tabSet:'Setélan',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Rohangan Operator Web',musicTitle:'🎵 Pamuter Musik Rohangan',decorTitle:'🛋️ Editor Dekorasi Rohangan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Ngaran',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Téma avatar',fGender:'Jenis kelamin',male:'Lalaki',female:'Awéwé',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas ayeuna',privacyNote:'WhatsApp jeung email bisa katempo ku sakabéh karyawan di pausahaan anu sarua.',save:'Simpen',cancel:'Bolaykeun',divName:'Ngaran divisi',taskTitle:'Papan Tugas',search:'Téangan tugas',newTask:'Tugas anyar',add:'Tambahkeun',assignee:'Ditugaskeun ka',annTitle:'Papan Béwara',annNew:'Béwara anyar',annPost:'Pasang Béwara',chatTitle:'Obrolan Umum Kantor',chatAs:'Kirim salaku',chatMention:'Sebut karyawan (avatarna bakal ngadeukeutan)',chatMsg:'Pesen',send:'Kirim',setTitle:'Setélan Pausahaan',compName:'Ngaran pausahaan',compColor:'Warna téma pausahaan',quality:'Kualitas tampilan',qHigh:'Luhur',qLow:'Énténg (HP lemah)',language:'Basa',export:'⬇ Ékspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Démo',saveNote:'Sakabéh parobahan kasimpen otomatis dina alat ieu (localStorage).',stageNote:'Tahap 4: Sunda/Jawa, musik MP3, dekorasi, jeung Rohangan Operator Web (worker éksternal).',guideText:'Ieu démo kantor virtual 3D hiji pausahaan. Geser pikeun muter kaméra, ketuk avatar pikeun ningali data karyawan, jeung paké tab di gigir pikeun tugas, béwara, jeung obrolan.',guideOk:'Mimitian',fullscreen:'Layar Pinuh',exitFs:'Kaluar Layar Pinuh',sub:'Kantor virtual pausahaan',online:'online',edit:'Robah',del:'Hapus',close:'Tutup',none:'— euweuh —',todo:'Can',doing:'Dipigawé',done:'Réngsé',queued:'Antre',running:'Dipigawé',failed:'Gagal',allDiv:'Sakabéh divisi',noMention:'Teu nyebut saha waé',saved:'Kasimpen',confirmDel:'Hapus data ieu?',divHasEmp:'Divisi masih aya karyawan, pindahkeun heula.',addEmpT:'Tambah Karyawan',editEmpT:'Robah Karyawan',addDivT:'Tambah Divisi',editDivT:'Robah Divisi',taskNow:'Tugas ayeuna',statusL:'Status',importOk:'Data hasil diimpor',importBad:'File JSON teu valid',resetOk:'Démo diatur ulang'},
+ jv:{hint:'Geser kanggo muter • cubit/scroll kanggo zoom • tutul avatar kanggo detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Wara-wara',tabChat:'Obrolan',tabSet:'Setelan',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Ruang Operator Web',musicTitle:'🎵 Pamuter Musik Ruang',decorTitle:'🛋️ Editor Dekorasi Ruang',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Jeneng',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Lanang',female:'Wadon',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saiki',privacyNote:'WhatsApp lan email bisa dideleng kabeh karyawan ing perusahaan sing padha.',save:'Simpen',cancel:'Batal',divName:'Jeneng divisi',taskTitle:'Papan Tugas',search:'Golek tugas',newTask:'Tugas anyar',add:'Tambah',assignee:'Ditugasake marang',annTitle:'Papan Wara-wara',annNew:'Wara-wara anyar',annPost:'Pasang Wara-wara',chatTitle:'Obrolan Umum Kantor',chatAs:'Kirim minangka',chatMention:'Sebut karyawan (avataré bakal nyedhaki)',chatMsg:'Pesen',send:'Kirim',setTitle:'Setelan Perusahaan',compName:'Jeneng perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Dhuwur',qLow:'Entheng (HP ringkih)',language:'Basa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Kabeh owah-owahan kesimpen otomatis ing piranti iki (localStorage).',stageNote:'Tahap 4: Sunda/Jawa, musik MP3, dekorasi, lan Ruang Operator Web (worker eksternal).',guideText:'Iki demo kantor virtual 3D siji perusahaan. Geser kanggo muter kamera, tutul avatar kanggo ndeleng data karyawan, lan gunakake tab ing sisih kanggo tugas, wara-wara, lan obrolan.',guideOk:'Miwiti',fullscreen:'Layar Kebak',exitFs:'Metu Layar Kebak',sub:'Kantor virtual perusahaan',online:'online',edit:'Owahi',del:'Busak',close:'Tutup',none:'— ora ana —',todo:'Durung',doing:'Digarap',done:'Rampung',queued:'Antre',running:'Digarap',failed:'Gagal',allDiv:'Kabeh divisi',noMention:'Ora nyebut sapa wae',saved:'Kesimpen',confirmDel:'Busak data iki?',divHasEmp:'Divisi isih ana karyawan, pindhah dhisik.',addEmpT:'Tambah Karyawan',editEmpT:'Owahi Karyawan',addDivT:'Tambah Divisi',editDivT:'Owahi Divisi',taskNow:'Tugas saiki',statusL:'Status',importOk:'Data kasil diimpor',importBad:'File JSON ora valid',resetOk:'Demo diatur ulang'}
 };
-const t=k=>(L[S.lang]||L.id)[k]||k;
+const t=k=>(L[S.lang]||L.id)[k]||L.id[k]||k;
+const LANGS=['id','en','su','jv'];
+const nextLang=cur=>LANGS[(LANGS.indexOf(cur)+1)%LANGS.length]||'id';
 function applyLang(){
   document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});
   $('company-sub').textContent=t('sub');
-  $('btn-lang').textContent=S.lang==='id'?'EN':'ID';
+  $('btn-lang').textContent=nextLang(S.lang).toUpperCase();
   document.documentElement.lang=S.lang;
 }
 let toastTimer;
@@ -722,9 +826,10 @@ function buildOffice(){
 
   divs.forEach((div,di)=>{
     const cx=(di-(divs.length-1)/2)*ROOM_W;
-    const dc=new THREE.Color(div.color||S.color);
+    const decor=(S.decor&&S.decor[div.id])||{preset:'standar',wall:'',accent:''};
+    const dc=new THREE.Color(decor.accent||div.color||S.color);
     const dcHex='#'+dc.getHexString();
-    const wallC=dark?0x1d2c4a:0xf6f9ff;
+    const wallC=decor.wall?new THREE.Color(decor.wall).getHex():(dark?0x1d2c4a:0xf6f9ff);
     const glassMat=new THREE.MeshStandardMaterial({color:dark?0x2b4a73:0xbfe0f7,roughness:.15,
       metalness:.05,transparent:true,opacity:dark?.45:.38});
     const room=new THREE.Group(); office.add(room);
@@ -794,11 +899,36 @@ function buildOffice(){
     sign.position.set(cx,WALL_H+.78,ROOM_FRONT+.14); room.add(sign);
     [-1.7,1.7].forEach(off=>room.add(box(.09,.62,.09,0x94a3b8,cx+off,WALL_H+.28,ROOM_FRONT+.08,.5)));
 
-    // furniture per room: shelf, sofa, plants, lamp
-    const shelf=buildShelf(dc.getHex()); shelf.position.set(cx-2.85,0,ROOM_BACK+.42); room.add(shelf);
-    const sofa=buildSofa(dc.getHex()); sofa.position.set(cx+2.35,0,ROOM_BACK+.62); room.add(sofa);
-    const plant=buildPlant(.95); plant.position.set(cx-3.15,0,ROOM_FRONT-.62); room.add(plant);
-    const plant2=buildPlant(.75); plant2.position.set(cx+3.2,0,ROOM_FRONT-.55); room.add(plant2);
+    // furniture per room: preset dekorasi siap pakai (editor HO/admin)
+    const preset=decor.preset||'standar';
+    if(preset!=='minimal'){
+      const shelf=buildShelf(dc.getHex()); shelf.position.set(cx-2.85,0,ROOM_BACK+.42); room.add(shelf);
+      const sofa=buildSofa(preset==='hangat'?0xb45309:dc.getHex());
+      sofa.position.set(cx+2.35,0,ROOM_BACK+.62); room.add(sofa);
+    }
+    const plant=buildPlant(preset==='minimal'?.7:.95); plant.position.set(cx-3.15,0,ROOM_FRONT-.62); room.add(plant);
+    if(preset!=='minimal'){
+      const plant2=buildPlant(.75); plant2.position.set(cx+3.2,0,ROOM_FRONT-.55); room.add(plant2);
+    }
+    if(preset==='hangat'){
+      const rugWarm=new THREE.Mesh(new THREE.CircleGeometry(1.7,36),
+        new THREE.MeshStandardMaterial({color:0xf59e0b,roughness:.95,transparent:true,opacity:.35}));
+      rugWarm.rotation.x=-Math.PI/2; rugWarm.position.set(cx+1.6,.12,-2.6); room.add(rugWarm);
+    }
+    if(preset==='ceria'){
+      [0xef4444,0xf59e0b,0x22c55e,0x3b82f6,0xec4899].forEach((c,i)=>{
+        const b=ball(.26,c,cx-2.4+i*1.2,3.05,ROOM_BACK+.75);
+        b.castShadow=false; room.add(b);
+        room.add(cyl(.012,.012,.55,0x94a3b8,cx-2.4+i*1.2,2.62,ROOM_BACK+.75));
+      });
+    }
+    if(div.id==='operator'){
+      // Layar besar Operator Web di dinding belakang.
+      const screen=box(2.6,1.35,.07,0x1f2937,cx-.4,2.0,ROOM_BACK+.16,.35); room.add(screen);
+      const glow=box(2.42,1.18,.03,0x7c3aed,cx-.4,2.0,ROOM_BACK+.21,.2);
+      glow.material.emissive=new THREE.Color(0x7c3aed); glow.material.emissiveIntensity=.55;
+      room.add(glow);
+    }
     const lampPole=cyl(.035,.035,1.65,0x64748b,cx+3.25,.83,-2.2); room.add(lampPole);
     const shade=cone(.30,.42,0xfde68a,cx+3.25,1.82,-2.2); shade.rotation.x=Math.PI;
     shade.material.emissive=new THREE.Color(0xf59e0b); shade.material.emissiveIntensity=.35; room.add(shade);
@@ -1018,21 +1148,28 @@ function taskAgent(x){
 function renderTasks(){
   const f=$('task-div-filter').value, q=($('task-search').value||'').toLowerCase();
   const list=S.tasks.filter(x=>(!f||x.div===f)&&x.title.toLowerCase().includes(q));
-  $('task-list').innerHTML=list.map(x=>{const ag=taskAgent(x);return `
+  $('task-list').innerHTML=list.map(x=>{const ag=taskAgent(x);
+    const opStatus=x.kind==='operator'?(x.operator_status||'queued'):'';
+    return `
     <div class="card ${x.status==='done'?'task-done':''}">
       <div class="title">${esc(x.title)}</div>
       <div style="margin:4px 0"><span class="chip">${esc(divName(x.div))}</span>
-      ${x.assignee?`<span class="chip">${ag?'🤖':'👤'} ${esc(x.assignee)}</span>`:''}</div>
+      ${x.assignee?`<span class="chip">${ag?'🤖':'👤'} ${esc(x.assignee)}</span>`:''}
+      ${opStatus?`<span class="chip">🖥️ ${esc(t(opStatus))}</span>`:''}</div>
+      ${opStatus==='queued'?'<div class="muted">Menunggu worker browser eksternal terhubung.</div>':''}
       ${x.result?`<div class="task-result">${esc(x.result)}</div>`:''}
       ${x.run_error?`<div class="task-error">⚠️ ${esc(x.run_error)}</div>`:''}
       <div class="row">
         <button class="small status-btn" data-task-cycle="${x.id}">${t(x.status)} ▸</button>
-        ${ag?`<button class="small primary" data-task-run-agent="${x.id}">▶ Jalankan Agent</button>`:''}
+        ${ag&&x.kind!=='operator'?`<button class="small primary" data-task-run-agent="${x.id}">▶ Jalankan Agent</button>`:''}
         <span class="grow"></span>
         <button class="small danger" data-task-del="${x.id}">${t('del')}</button>
       </div></div>`;}).join('')||`<p class="muted">${t('none')}</p>`;
 }
-const agents=()=>S.employees.filter(e=>e.is_agent);
+const agents=()=>S.employees.filter(e=>e.is_agent&&e.agent_kind!=='operator');
+const operatorAgents=()=>S.employees.filter(e=>e.is_agent&&e.agent_kind==='operator');
+const allAgents=()=>S.employees.filter(e=>e.is_agent);
+const canManageStage4=()=>!serverMode||isServerAdmin();
 const isServerAdmin=()=>serverMode&&serverMe&&(serverMe.role==='ho'||serverMe.role==='admin');
 function renderAi(){
   const list=agents();
@@ -1085,7 +1222,7 @@ function renderAi(){
 function renderAnn(){
   $('ann-list').innerHTML=[...S.announcements].reverse().map(a=>`
     <div class="card"><div>📣 ${esc(a.text)}</div>
-    <div class="row" style="margin-top:6px"><span class="muted grow">${new Date(a.at).toLocaleString(S.lang==='id'?'id-ID':'en-US')}</span>
+    <div class="row" style="margin-top:6px"><span class="muted grow">${new Date(a.at).toLocaleString({id:'id-ID',en:'en-US',su:'su-ID',jv:'jv-ID'}[S.lang]||'id-ID')}</span>
     <button class="small danger" data-ann-del="${a.id}">${t('del')}</button></div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
 }
 function renderChat(){
@@ -1099,7 +1236,7 @@ function renderSettings(){
   $('set-quality').value=S.quality; $('set-lang').value=S.lang;
   $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
 }
-function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderAi();renderSettings();}
+function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderAi();renderStage4();renderSettings();}
 function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
 
 /* detail sheet */
@@ -1216,12 +1353,16 @@ $('task-search').addEventListener('input',renderTasks);
 $('task-form').addEventListener('submit',async ev=>{
   ev.preventDefault(); const title=$('task-title').value.trim(); if(!title)return;
   const assignee=empById($('task-assignee').value);
-  const div=assignee&&assignee.is_agent?'ai':($('task-div-filter').value||(S.divisions[0]||{}).id);
+  const div=assignee&&assignee.is_agent
+    ?(assignee.agent_kind==='operator'?'operator':'ai')
+    :($('task-div-filter').value||(S.divisions[0]||{}).id);
   const task={id:uid(),title,div,assignee:assignee?assignee.name:'',
     assigneeId:assignee?assignee.id:'',status:'todo',result:'',run_error:''};
   S.tasks.unshift(task);
   $('task-title').value=''; refresh(false); toast(t('saved'));
-  if(assignee&&assignee.is_agent)await runAgentTaskUi(task);
+  if(assignee&&assignee.is_agent&&assignee.agent_kind==='operator')
+    await createOperatorTask(task.title,assignee.id,'',task);
+  else if(assignee&&assignee.is_agent)await runAgentTaskUi(task);
 });
 async function runAgentTaskUi(task){
   const ag=taskAgent(task); if(!ag)return;
@@ -1231,7 +1372,7 @@ async function runAgentTaskUi(task){
       // Pastikan tugas tersinkron dulu, lalu server yang menjalankan agent.
       await api('sync_state',{company_id:serverCompany.id,state:{
         company:S.company,color:S.color,divisions:S.divisions,employees:S.employees,
-        tasks:S.tasks,announcements:S.announcements}});
+        tasks:S.tasks,announcements:S.announcements,decor:S.decor}});
       const d=await api('run_agent_task',{company_id:serverCompany.id,
         task_client_key:task.id,agent_id:ag.id});
       task.status=d.task.status; task.result=d.task.result||''; task.run_error='';
@@ -1281,7 +1422,7 @@ $('chat-form').addEventListener('submit',ev=>{
 
 /* ---------- Tahap 3: Asisten AI ---------- */
 function openAgentForm(e){
-  if(!e&&agents().length>=2){toast('Maksimal 2 agent AI');return;}
+  if(!e&&allAgents().length>=2){toast('Maksimal 2 agent AI');return;}
   $('agent-form').classList.remove('hidden');
   $('agent-form-title').textContent=e?'Ubah Agent':'Tambah Agent';
   $('a-id').value=e?e.id:''; $('a-name').value=e?e.name:'';
@@ -1297,10 +1438,10 @@ $('agent-cancel').onclick=()=>$('agent-form').classList.add('hidden');
 $('agent-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
   const id=$('a-id').value||('agent-'+uid());
-  if(!$('a-id').value&&agents().length>=2){toast('Maksimal 2 agent AI');return;}
+  if(!$('a-id').value&&allAgents().length>=2){toast('Maksimal 2 agent AI');return;}
   const data={id,name:$('a-name').value.trim(),role:$('a-role').value.trim()||'Asisten AI',
     div:'ai',theme:$('a-theme').value,gender:$('a-gender').value,color:$('a-color').value,
-    status:'online',task:'Siap membantu',wa:'',tg:'',email:'',is_agent:true,
+    status:'online',task:'Siap membantu',wa:'',tg:'',email:'',is_agent:true,agent_kind:'assistant',
     instructions:$('a-instructions').value.trim()};
   if(!data.name)return;
   try{
@@ -1308,7 +1449,7 @@ $('agent-form').addEventListener('submit',async ev=>{
       if(!isServerAdmin())throw new Error('Hanya HO/admin yang bisa mengatur agent');
       await api('save_agent',{company_id:serverCompany.id,agent_id:id,name:data.name,
         role:data.role,instructions:data.instructions,theme:data.theme,
-        gender:data.gender,color:data.color});
+        gender:data.gender,color:data.color,agent_kind:'assistant'});
     }
     const old=empById(id);
     if(old)Object.assign(old,data);else S.employees.push(data);
@@ -1438,6 +1579,277 @@ $('btn-drive-save').onclick=async()=>{
   }catch(e){toast('Gagal: '+e.message);}
 };
 
+/* ---------- Tahap 4: Musik, Dekorasi, Operator Web ---------- */
+const MUSIC_MAX=10*1024*1024;
+const localMusicUrls=new Map(); // object URL sesi ini saja, tidak disimpan
+let musicIndex=-1;
+const musicTracks=()=>serverMode?serverMusic:S.musicTracks;
+const operatorSites=()=>serverMode?serverSites:S.operatorSites;
+const operatorJobs=()=>serverMode?serverJobs:S.operatorJobs;
+function requireStage4Admin(what){
+  if(!canManageStage4())throw new Error('Hanya HO/admin yang bisa mengatur '+what);
+}
+function renderStage4(){
+  const admin=canManageStage4();
+  // Musik
+  const tracks=musicTracks();
+  $('music-list').innerHTML=tracks.map((tr,i)=>`
+    <div class="card"><div class="row">
+      <span class="grow" style="min-width:0"><span class="title">🎵 ${esc(tr.title)}</span>
+      <span class="muted"> ${tr.size_bytes?Math.round(tr.size_bytes/1024)+' KB':''}</span></span>
+      <button class="small primary" data-music-play="${i}">▶</button>
+      ${admin?`<button class="small danger" data-music-del="${esc(tr.id)}">${t('del')}</button>`:''}
+    </div></div>`).join('')||'<p class="muted">Belum ada lagu. HO/admin dapat mengunggah MP3.</p>';
+  $('music-form').classList.toggle('hidden',!admin);
+  $('music-note').textContent=admin
+    ?'Musik MP3 diunggah manual dan hanya diatur HO/admin (maks 10 MB per lagu).'
+    :'Musik diatur HO/admin. Kamu bisa mendengarkan lagu yang tersedia.';
+  // Dekorasi
+  fillSelect($('decor-room'),S.divisions.map(d=>({v:d.id,label:d.name})),$('decor-room').value);
+  const room=$('decor-room').value, cfg=(S.decor&&S.decor[room])||{preset:'standar',wall:'',accent:''};
+  if(document.activeElement!==$('decor-preset'))$('decor-preset').value=cfg.preset||'standar';
+  if(cfg.wall&&document.activeElement!==$('decor-wall'))$('decor-wall').value=cfg.wall;
+  if(cfg.accent&&document.activeElement!==$('decor-accent'))$('decor-accent').value=cfg.accent;
+  $('decor-form').classList.toggle('hidden',!admin);
+  $('decor-list').innerHTML=S.divisions.map(d=>{
+    const c=(S.decor&&S.decor[d.id])||{preset:'standar'};
+    return `<div class="card"><div class="row"><span class="dot" style="background:${esc(c.accent||d.color)}"></span>
+      <span class="title grow">${esc(d.name)}</span><span class="chip">${esc(c.preset||'standar')}</span></div></div>`;
+  }).join('');
+  // Operator Web
+  const ops=operatorAgents();
+  $('operator-agent-list').innerHTML=ops.map(e=>`
+    <div class="card"><div class="emp-head">
+      <div class="emp-ava" style="background:${esc(e.color)}">${empIcon(e)}</div>
+      <div class="grow" style="min-width:0"><div class="title">🖥️ ${esc(e.name)}</div>
+      <div class="muted">${esc(e.role||'Operator Web')} • Ruang Operator Web</div></div>
+      <button class="small danger" data-operator-del="${e.id}">${t('del')}</button>
+    </div></div>`).join('')||'<p class="muted">Belum ada agent operator. Total agent Asisten AI + Operator maks 2.</p>';
+  $('btn-add-operator').style.display=admin?'':'none';
+  fillSelect($('op-task-agent'),ops.map(e=>({v:e.id,label:e.name})),$('op-task-agent').value);
+  const sites=operatorSites();
+  fillSelect($('op-task-site'),[{v:'',label:'— tanpa website khusus —'},
+    ...sites.map(x=>({v:x.id,label:x.name}))],$('op-task-site').value);
+  $('site-form').classList.toggle('hidden',!admin);
+  $('site-list').innerHTML=sites.map(x=>`
+    <div class="card"><div class="row"><span class="grow" style="min-width:0">
+      <span class="title">🌐 ${esc(x.name)}</span>
+      <span class="muted" style="display:block;word-break:break-all">${esc(x.url)}${x.account_label?' • '+esc(x.account_label):''}</span></span>
+      ${admin?`<button class="small danger" data-site-del="${esc(x.id)}">${t('del')}</button>`:''}
+    </div></div>`).join('')||'<p class="muted">Belum ada website yang disetujui admin.</p>';
+  const jobs=operatorJobs();
+  $('operator-job-list').innerHTML=jobs.map(j=>`
+    <div class="card"><div class="title">${esc(j.instruction||j.title||'Tugas operator')}</div>
+      <div style="margin:4px 0"><span class="chip">🖥️ ${esc(t(j.status||'queued'))}</span>
+      ${j.claimed_by?`<span class="chip">${esc(j.claimed_by)}</span>`:''}</div>
+      ${j.status==='queued'?'<div class="muted">Antre — menunggu worker browser eksternal.</div>':''}
+      ${j.result?`<div class="task-result">${esc(j.result)}</div>`:''}
+      ${j.error?`<div class="task-error">⚠️ ${esc(j.error)}</div>`:''}
+    </div>`).join('')||'<p class="muted">Belum ada tugas Operator Web.</p>';
+  $('worker-status').textContent=serverMode
+    ?(serverWorkerConnected
+      ?('Worker eksternal terhubung'+(serverWorkerName?': '+serverWorkerName:'')+'.')
+      :'Worker eksternal belum terhubung — tugas Operator Web tetap antre.')
+    :'Mode demo lokal: tugas Operator Web masuk antrean mock; worker sungguhan hanya terhubung lewat server.';
+  $('worker-secret-box').classList.toggle('hidden',!isServerAdmin());
+}
+function playTrack(i){
+  const tracks=musicTracks(); if(!tracks.length)return;
+  musicIndex=((i%tracks.length)+tracks.length)%tracks.length;
+  const tr=tracks[musicIndex];
+  const url=tr.url||localMusicUrls.get(tr.id)||'';
+  if(!url){toast('File lagu tidak tersedia di perangkat ini');return;}
+  const audio=$('music-audio');
+  if(audio.dataset.trackId!==String(tr.id)){audio.src=url;audio.dataset.trackId=tr.id;}
+  $('music-now').textContent='🎵 '+tr.title;
+  audio.play().then(()=>{$('music-play').textContent='⏸ Jeda';})
+    .catch(()=>toast('Pemutar diblokir browser, ketuk Putar lagi'));
+}
+$('music-play').onclick=()=>{
+  const audio=$('music-audio');
+  if(!audio.src){playTrack(musicIndex<0?0:musicIndex);return;}
+  if(audio.paused)audio.play().then(()=>{$('music-play').textContent='⏸ Jeda';}).catch(()=>{});
+  else{audio.pause();$('music-play').textContent='▶ Putar';}
+};
+$('music-next').onclick=()=>playTrack(musicIndex+1);
+$('music-prev').onclick=()=>playTrack(musicIndex-1);
+$('music-audio').addEventListener('ended',()=>playTrack(musicIndex+1));
+$('music-audio').addEventListener('pause',()=>{$('music-play').textContent='▶ Putar';});
+$('music-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  try{
+    requireStage4Admin('musik');
+    const file=$('music-file').files[0];
+    if(!file)throw new Error('Pilih file MP3 dulu');
+    if(!/\.mp3$/i.test(file.name)||(file.type&&!['audio/mpeg','audio/mp3','audio/x-mpeg'].includes(file.type)))
+      throw new Error('File harus MP3');
+    if(file.size>MUSIC_MAX)throw new Error('MP3 maksimal 10 MB');
+    const title=($('music-title').value.trim()||file.name.replace(/\.mp3$/i,'')).slice(0,120);
+    if(serverMode&&serverCompany){
+      const up=await api('music_upload_url',{company_id:serverCompany.id,
+        title,file_name:file.name,size_bytes:file.size});
+      const put=await fetch(up.upload_url,{method:'PUT',
+        headers:{'content-type':'audio/mpeg'},body:file});
+      if(!put.ok)throw new Error('Unggah MP3 gagal (HTTP '+put.status+')');
+      const d=await api('music_register',{company_id:serverCompany.id,
+        title,storage_path:up.storage_path,size_bytes:file.size});
+      serverMusic.push(d.track);
+    }else{
+      const id='music-'+uid();
+      localMusicUrls.set(id,URL.createObjectURL(file));
+      S.musicTracks.push({id,title,size_bytes:file.size});
+    }
+    $('music-title').value='';$('music-file').value='';
+    save();renderStage4();toast('MP3 tersimpan');
+  }catch(e){toast('Gagal: '+e.message);}
+});
+$('decor-room').addEventListener('change',renderStage4);
+$('decor-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  try{
+    requireStage4Admin('dekorasi');
+    const room=$('decor-room').value;
+    S.decor[room]={preset:$('decor-preset').value,
+      wall:$('decor-wall').value,accent:$('decor-accent').value};
+    if(serverMode&&serverCompany)
+      await api('save_decor',{company_id:serverCompany.id,decor:S.decor});
+    save();renderStage4();buildOffice();toast('Dekorasi tersimpan');
+  }catch(e){toast('Gagal: '+e.message);}
+});
+/* Agent Operator: berbagi batas total 2 agent dengan Asisten AI. */
+$('btn-add-operator').onclick=()=>{
+  try{requireStage4Admin('agent operator');}catch(e){toast(e.message);return;}
+  if(allAgents().length>=2){toast('Maksimal 2 agent AI');return;}
+  $('operator-form').classList.remove('hidden');$('o-name').focus();
+};
+$('operator-cancel').onclick=()=>$('operator-form').classList.add('hidden');
+$('operator-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  try{
+    requireStage4Admin('agent operator');
+    if(allAgents().length>=2)throw new Error('Maksimal 2 agent AI');
+    const id='operator-'+uid();
+    const data={id,name:$('o-name').value.trim(),
+      role:$('o-role').value.trim()||'Operator Web',div:'operator',
+      theme:$('o-theme').value,gender:$('o-gender').value,color:$('o-color').value,
+      status:'online',task:'Menunggu tugas web',wa:'',tg:'',email:'',
+      is_agent:true,agent_kind:'operator',
+      instructions:$('o-instructions').value.trim()};
+    if(!data.name)return;
+    if(serverMode&&serverCompany)
+      await api('save_agent',{company_id:serverCompany.id,agent_id:id,
+        name:data.name,role:data.role,instructions:data.instructions,
+        theme:data.theme,gender:data.gender,color:data.color,
+        agent_kind:'operator'});
+    S.employees.push(data);
+    $('operator-form').classList.add('hidden');refresh();toast(t('saved'));
+  }catch(e){toast('Gagal: '+e.message);}
+});
+async function deleteOperatorAgent(id){
+  if(!confirm(t('confirmDel')))return;
+  try{
+    requireStage4Admin('agent operator');
+    if(serverMode&&serverCompany)
+      await api('delete_agent',{company_id:serverCompany.id,agent_id:id});
+    S.employees=S.employees.filter(e=>e.id!==id);refresh();
+  }catch(e){toast('Gagal: '+e.message);}
+}
+$('site-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  try{
+    requireStage4Admin('daftar website');
+    const name=$('site-name').value.trim(),url=$('site-url').value.trim();
+    const accountLabel=$('site-account').value.trim();
+    let u;try{u=new URL(url);}catch(_){throw new Error('URL tidak valid');}
+    if(u.protocol!=='https:'||u.username||u.password)
+      throw new Error('URL harus https tanpa kata sandi');
+    if(serverMode&&serverCompany){
+      const d=await api('save_operator_site',{company_id:serverCompany.id,
+        name,url:u.toString(),account_label:accountLabel});
+      serverSites.push(d.site);
+    }else{
+      S.operatorSites.push({id:'site-'+uid(),name,url:u.toString(),
+        account_label:accountLabel});
+    }
+    $('site-name').value='';$('site-url').value='';$('site-account').value='';
+    save();renderStage4();toast('Website tersimpan');
+  }catch(e){toast('Gagal: '+e.message);}
+});
+async function createOperatorTask(instruction,agentId,siteId,existingTask){
+  const ag=empById(agentId);
+  const task=existingTask||{id:uid(),title:instruction.slice(0,200),div:'operator',
+    assignee:ag?ag.name:'Operator Web',assigneeId:agentId||'',status:'todo',
+    result:'',run_error:''};
+  task.kind='operator';task.operator_status='queued';task.div='operator';
+  if(!existingTask)S.tasks.unshift(task);
+  try{
+    if(serverMode&&serverCompany){
+      const d=await api('create_operator_task',{company_id:serverCompany.id,
+        instruction,agent_id:agentId||'',site_id:siteId||'',
+        client_key:task.id});
+      serverJobs.unshift({id:d.job_id,instruction,status:'queued',
+        agent_client_key:agentId||'',result:'',error:''});
+      serverWorkerConnected=!!d.worker_connected;
+      toast(d.worker_connected?'Tugas operator masuk antrean worker'
+        :'Tugas antre — worker eksternal belum terhubung');
+    }else{
+      S.operatorJobs.unshift({id:'job-'+uid(),instruction,status:'queued',
+        agent_client_key:agentId||'',result:'',error:''});
+      toast('Tugas Operator Web masuk antrean (demo)');
+    }
+  }catch(e){
+    task.operator_status='failed';task.run_error=e.message;
+    toast('Gagal: '+e.message);
+  }
+  save();renderTasks();renderStage4();
+  return task;
+}
+$('operator-task-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const text=$('op-task-text').value.trim();if(!text)return;
+  await createOperatorTask(text,$('op-task-agent').value,$('op-task-site').value);
+  $('op-task-text').value='';
+});
+$('btn-worker-secret').onclick=async()=>{
+  try{
+    if(!isServerAdmin())throw new Error('Hanya HO/admin server yang bisa membuat secret worker');
+    if(!confirm('Buat secret worker baru? Secret lama langsung tidak berlaku.'))return;
+    const d=await api('rotate_worker_secret',{company_id:serverCompany.id});
+    // Ditampilkan sekali saja di layar admin; tidak masuk state/localStorage.
+    $('worker-secret-out').textContent='Secret worker (salin sekarang, tidak ditampilkan lagi): '+d.worker_secret;
+  }catch(e){toast('Gagal: '+e.message);}
+};
+document.addEventListener('click',async e=>{
+  const q=s=>e.target.closest(s);let el;
+  if(el=q('[data-music-play]'))playTrack(Number(el.dataset.musicPlay));
+  else if(el=q('[data-music-del]')){
+    try{
+      requireStage4Admin('musik');
+      if(!confirm(t('confirmDel')))return;
+      if(serverMode&&serverCompany){
+        await api('music_delete',{company_id:serverCompany.id,track_id:el.dataset.musicDel});
+        serverMusic=serverMusic.filter(x=>x.id!==el.dataset.musicDel);
+      }else{
+        S.musicTracks=S.musicTracks.filter(x=>x.id!==el.dataset.musicDel);
+        localMusicUrls.delete(el.dataset.musicDel);
+      }
+      save();renderStage4();
+    }catch(err){toast('Gagal: '+err.message);}
+  }
+  else if(el=q('[data-site-del]')){
+    try{
+      requireStage4Admin('daftar website');
+      if(!confirm(t('confirmDel')))return;
+      if(serverMode&&serverCompany){
+        await api('delete_operator_site',{company_id:serverCompany.id,site_id:el.dataset.siteDel});
+        serverSites=serverSites.filter(x=>x.id!==el.dataset.siteDel);
+      }else S.operatorSites=S.operatorSites.filter(x=>x.id!==el.dataset.siteDel);
+      save();renderStage4();
+    }catch(err){toast('Gagal: '+err.message);}
+  }
+  else if(el=q('[data-operator-del]'))deleteOperatorAgent(el.dataset.operatorDel);
+});
+
 /* settings */
 $('set-company').addEventListener('input',e=>{S.company=e.target.value||'Virtual Office';save();renderHeader();});
 $('set-company').addEventListener('change',()=>buildOffice());
@@ -1446,7 +1858,7 @@ $('set-color').addEventListener('input',e=>{S.color=e.target.value;save();render
   clearTimeout(colorTimer);colorTimer=setTimeout(buildOffice,350);});
 $('set-quality').addEventListener('change',e=>{S.quality=e.target.value;save();applyQuality();toast(t('saved'));});
 $('set-lang').addEventListener('change',e=>{S.lang=e.target.value;refresh(false);});
-$('btn-lang').onclick=()=>{S.lang=S.lang==='id'?'en':'id';refresh(false);};
+$('btn-lang').onclick=()=>{S.lang=nextLang(S.lang);refresh(false);};
 $('btn-dark').onclick=()=>{S.dark=!S.dark;refresh();};
 $('btn-export').onclick=()=>{
   const blob=new Blob([JSON.stringify(sanitizeForClient(S),null,2)],{type:'application/json'});
@@ -1473,7 +1885,7 @@ function scheduleSync(){
   clearTimeout(syncTimer);
   syncTimer=setTimeout(()=>{api('sync_state',{company_id:serverCompany.id,state:{
     company:S.company,color:S.color,divisions:S.divisions,employees:S.employees,
-    tasks:S.tasks,announcements:S.announcements}}).catch(()=>toast('Sinkronisasi gagal, data lokal tetap tersimpan'));},900);
+    tasks:S.tasks,announcements:S.announcements,decor:S.decor}}).catch(()=>toast('Sinkronisasi gagal, data lokal tetap tersimpan'));},900);
 }
 async function api(action,payload={}){
   const initData=(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||'';
@@ -1491,8 +1903,14 @@ function applyServerData(data){
     serverAttendance=data.attendance_today||null;
     serverAi=data.ai||{configured:false,provider:'',model:''};
     serverSchedules=data.agent_schedules||[];
+    serverMusic=data.music_tracks||[]; serverSites=data.operator_sites||[];
+    serverJobs=data.operator_jobs||[];
+    serverWorkerConnected=!!data.worker_connected;
+    serverWorkerName=data.worker_name||'';
     const keep={lang:S.lang,dark:S.dark,quality:S.quality,guided:true,chat:S.chat,
       agentChat:S.agentChat,agentSchedules:S.agentSchedules,
+      musicTracks:S.musicTracks,operatorSites:S.operatorSites,
+      operatorJobs:S.operatorJobs,
       driveUrl:(data.company&&data.company.google_drive_url)||''};
     S=Object.assign(defaultState(),sanitizeForClient(data.state),keep); normalizeState();
     save();renderAll();buildOffice();
@@ -1578,7 +1996,11 @@ $('server-panel').addEventListener('click',async e=>{
 renderAll(); buildOffice(); resize(); animate();
 if(!S.guided)$('guide').classList.add('open');
 serverBootstrap();
-window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},openDetail,showTab,renderAi,sanitizeForClient};
+window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},
+  openDetail,showTab,renderAi,renderStage4,sanitizeForClient,canManageStage4,nextLang,
+  setServerRoleForTest(role){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
+    serverMe={role,status:'active'};renderAll();},
+  clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;renderAll();}};
 </script>
 </body>
 </html>
