@@ -154,6 +154,11 @@
           <option value="pet">🐱 Pet</option>
           <option value="monster">👾 Monster lucu</option>
         </select>
+        <label data-i18n="fGender">Jenis kelamin</label>
+        <select id="f-gender">
+          <option value="laki" data-i18n="male">Laki-laki</option>
+          <option value="perempuan" data-i18n="female">Perempuan</option>
+        </select>
         <label data-i18n="fColor">Warna pakaian/avatar</label><input type="color" id="f-color" value="#2563eb" style="height:42px;padding:4px">
         <label data-i18n="fStatus">Status</label>
         <select id="f-status">
@@ -297,13 +302,13 @@ function defaultState(){return {
     {id:'mkt',name:'Marketing',color:'#f59e0b'},
     {id:'med',name:'Medsos Team',color:'#ec4899'}],
   employees:[
-    {id:uid(),name:'Raka Pradana',role:'Head Office',div:'ho',theme:'manusia',color:'#2563eb',status:'online',task:'Memimpin rapat pagi',wa:'6281200000001',tg:'raka_contoh',email:'raka@contoh.id'},
-    {id:uid(),name:'Sinta Dewi',role:'Marketing Lead',div:'mkt',theme:'manusia',color:'#f59e0b',status:'online',task:'Menyiapkan kampanye bulan ini',wa:'6281200000002',tg:'sinta_contoh',email:'sinta@contoh.id'},
-    {id:uid(),name:'Bimo Kecil',role:'Marketing Staff',div:'mkt',theme:'anak',color:'#22c55e',status:'sibuk',task:'Membuat daftar calon pelanggan',wa:'6281200000003',tg:'bimo_contoh',email:'bimo@contoh.id'},
-    {id:uid(),name:'Mochi',role:'Maskot Marketing',div:'mkt',theme:'pet',color:'#f97316',status:'istirahat',task:'Menemani tim marketing',wa:'',tg:'',email:''},
-    {id:uid(),name:'Laras Ayu',role:'Content Creator',div:'med',theme:'manusia',color:'#ec4899',status:'online',task:'Mengedit video pendek',wa:'6281200000004',tg:'laras_contoh',email:'laras@contoh.id'},
-    {id:uid(),name:'Gogo',role:'Admin Medsos',div:'med',theme:'monster',color:'#8b5cf6',status:'online',task:'Membalas komentar penonton',wa:'6281200000005',tg:'gogo_contoh',email:'gogo@contoh.id'},
-    {id:uid(),name:'Tania Putri',role:'Designer',div:'med',theme:'anak',color:'#06b6d4',status:'offline',task:'Membuat thumbnail',wa:'6281200000006',tg:'tania_contoh',email:'tania@contoh.id'}],
+    {id:uid(),name:'Raka Pradana',role:'Head Office',div:'ho',theme:'manusia',gender:'laki',color:'#2563eb',status:'online',task:'Memimpin rapat pagi',wa:'6281200000001',tg:'raka_contoh',email:'raka@contoh.id'},
+    {id:uid(),name:'Sinta Dewi',role:'Marketing Lead',div:'mkt',theme:'manusia',gender:'perempuan',color:'#f59e0b',status:'online',task:'Menyiapkan kampanye bulan ini',wa:'6281200000002',tg:'sinta_contoh',email:'sinta@contoh.id'},
+    {id:uid(),name:'Bimo Kecil',role:'Marketing Staff',div:'mkt',theme:'anak',gender:'laki',color:'#22c55e',status:'sibuk',task:'Membuat daftar calon pelanggan',wa:'6281200000003',tg:'bimo_contoh',email:'bimo@contoh.id'},
+    {id:uid(),name:'Mochi',role:'Maskot Marketing',div:'mkt',theme:'pet',gender:'laki',color:'#f97316',status:'istirahat',task:'Menemani tim marketing',wa:'',tg:'',email:''},
+    {id:uid(),name:'Laras Ayu',role:'Content Creator',div:'med',theme:'manusia',gender:'perempuan',color:'#ec4899',status:'online',task:'Mengedit video pendek',wa:'6281200000004',tg:'laras_contoh',email:'laras@contoh.id'},
+    {id:uid(),name:'Gogo',role:'Admin Medsos',div:'med',theme:'monster',gender:'laki',color:'#8b5cf6',status:'online',task:'Membalas komentar penonton',wa:'6281200000005',tg:'gogo_contoh',email:'gogo@contoh.id'},
+    {id:uid(),name:'Tania Putri',role:'Designer',div:'med',theme:'anak',gender:'perempuan',color:'#06b6d4',status:'offline',task:'Membuat thumbnail',wa:'6281200000006',tg:'tania_contoh',email:'tania@contoh.id'}],
   tasks:[
     {id:uid(),title:'Susun rencana kampanye minggu ini',div:'mkt',assignee:'Sinta Dewi',status:'doing'},
     {id:uid(),title:'Upload 3 video pendek',div:'med',assignee:'Laras Ayu',status:'todo'},
@@ -311,9 +316,11 @@ function defaultState(){return {
   announcements:[{id:uid(),text:'Selamat datang di kantor virtual! Rapat umum setiap Senin pukul 09.00.',at:Date.now()}],
   chat:[{id:uid(),from:'Raka Pradana',text:'Selamat pagi semua, selamat bekerja!',at:Date.now()}]
 };}
+function normalizeEmployees(list){(list||[]).forEach(e=>{if(e.gender!=='perempuan')e.gender='laki';});return list;}
 let S;
 try{ S=JSON.parse(localStorage.getItem(KEY))||defaultState(); }catch(e){ S=defaultState(); }
 if(!S.divisions||!S.employees) S=defaultState();
+normalizeEmployees(S.employees);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} scheduleSync();};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -322,8 +329,8 @@ const empById=id=>S.employees.find(e=>e.id===id);
 
 /* ---------- Bahasa ---------- */
 const L={
- id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang'},
- en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 1: single-company demo. Telegram login, multiple companies, and AI agents come in later stages.',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset'}
+ id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Laki-laki',female:'Perempuan',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang'},
+ en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fGender:'Gender',male:'Male',female:'Female',genderL:'Gender',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 1: single-company demo. Telegram login, multiple companies, and AI agents come in later stages.',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset'}
 };
 const t=k=>(L[S.lang]||L.id)[k]||k;
 function applyLang(){
@@ -407,19 +414,41 @@ function eyes(g,y,z,gap,r=.045){[-gap,gap].forEach(x=>g.add(ball(r,0x1f2937,x,y,
 function smile(g,y,z,w=.16){const m=new THREE.Mesh(new THREE.TorusGeometry(w,.022,10,24,Math.PI),mat(0x1f2937,.5));m.position.set(0,y,z);m.rotation.z=Math.PI;g.add(m);}
 function cheeks(g,y,z,gap){[-gap,gap].forEach(x=>{const c=ball(.07,0xfda4af,x,y,z,1,.7,.4);c.castShadow=false;g.add(c);});}
 
-function buildHuman(color,kid=false){
-  const g=new THREE.Group(); const s=kid?.72:1;
+function buildHuman(color,kid=false,gender='laki'){
+  const g=new THREE.Group(); const s=kid?.72:1; const female=gender==='perempuan';
   const skin=[0xf2c79b,0xe0ac82,0xc68863,0x8d5a3b][Math.floor(Math.random()*4)];
   const hair=[0x2b2118,0x111827,0x5b3a1e,0x374151][Math.floor(Math.random()*4)];
   // legs seated
   [-.16,.16].forEach(x=>{const leg=cyl(.11,.13,.62,0x334155,x*s,.42*s,.18*s);leg.rotation.x=1.15;g.add(leg);});
   const body=cyl(.30*s,.38*s,.78*s,color,0,1.02*s,0); g.add(body);
+  if(female){
+    // Gaun sopan melebar di bagian bawah badan.
+    const dress=cyl(.31*s,.52*s,.58*s,color,0,.78*s,0); g.add(dress);
+    const belt=cyl(.335*s,.335*s,.07*s,0xffffff,0,1.08*s,0); g.add(belt);
+  }else{
+    // Dasi untuk laki-laki dewasa; anak laki-laki memakai garis kaus.
+    const tie=box(.11*s,(kid?.34:.46)*s,.035*s,kid?0xffffff:0x1e3a8a,0,(kid?1.08:1.02)*s,.345*s,.5); g.add(tie);
+  }
   const collar=cyl(.20*s,.26*s,.14*s,0xffffff,0,1.40*s,0); g.add(collar);
   const head=new THREE.Group(); head.position.set(0,1.78*s,0);
   head.add(ball(.34*s,skin,0,0,0));
-  const hairM=ball(.355*s,hair,0,.09*s,-.05*s,1,.82,1); head.add(hairM);
-  if(kid){const cap=ball(.35*s,color,0,.24*s,-.03*s,1,.48,1);head.add(cap);
-    const brim=cyl(.28*s,.28*s,.045*s,color,0,.25*s,.30*s);brim.scale.z=.65;head.add(brim);}
+  if(female){
+    // Rambut panjang di belakang dan sisi kepala, plus sanggul/pita.
+    head.add(ball(.365*s,hair,0,.10*s,-.07*s,1,.88,1));
+    head.add(ball(.34*s,hair,0,-.28*s,-.20*s,1.02,1.55,.62));
+    [-1,1].forEach(side=>head.add(ball(.15*s,hair,side*.31*s,-.22*s,-.02*s,.72,1.9,.9)));
+    if(kid){
+      [-1,1].forEach(side=>{const bow=ball(.13*s,color,side*.16*s,.36*s,.10*s,1.35,.62,.55);bow.rotation.z=side*.45;head.add(bow);});
+      head.add(ball(.075*s,0xffffff,0,.36*s,.16*s));
+    }else{
+      head.add(ball(.17*s,hair,0,.38*s,-.16*s));
+    }
+  }else{
+    // Rambut pendek rapi.
+    head.add(ball(.355*s,hair,0,.13*s,-.04*s,1,.72,1));
+    if(kid){const cap=ball(.35*s,color,0,.24*s,-.03*s,1,.48,1);head.add(cap);
+      const brim=cyl(.28*s,.28*s,.045*s,color,0,.25*s,.30*s);brim.scale.z=.65;head.add(brim);}
+  }
   eyes(head,.02*s,.315*s,.12*s,.04*s); smile(head,-.10*s,.32*s,.11*s); cheeks(head,-.06*s,.29*s,.21*s);
   g.add(head);
   const mkArm=side=>{const a=new THREE.Group();a.position.set(side*.36*s,1.32*s,0);
@@ -472,8 +501,8 @@ function buildAvatar(emp){
   const c=new THREE.Color(emp.color||'#2563eb').getHex();
   if(emp.theme==='pet')return buildPet(c);
   if(emp.theme==='monster')return buildMonster(c);
-  if(emp.theme==='anak')return buildHuman(c,true);
-  return buildHuman(c,false);
+  if(emp.theme==='anak')return buildHuman(c,true,emp.gender);
+  return buildHuman(c,false,emp.gender);
 }
 function buildDesk(accent){
   const g=new THREE.Group();
@@ -841,6 +870,7 @@ document.addEventListener('fullscreenchange',()=>{
 
 /* ---------- UI render ---------- */
 const themeIcon={manusia:'🧑',anak:'🧒',pet:'🐱',monster:'👾'};
+const empIcon=e=>e.theme==='manusia'?(e.gender==='perempuan'?'👩':'👨'):e.theme==='anak'?(e.gender==='perempuan'?'👧':'👦'):(themeIcon[e.theme]||'🧑');
 function renderHeader(){
   $('company-name').textContent=S.company;
   const initials=S.company.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'VO';
@@ -865,7 +895,7 @@ function renderEmployees(){
   }).join('');
   $('emp-list').innerHTML=S.employees.map(e=>`
     <div class="card"><div class="emp-head">
-      <div class="emp-ava" style="background:${esc(e.color)}">${themeIcon[e.theme]||'🧑'}</div>
+      <div class="emp-ava" style="background:${esc(e.color)}">${empIcon(e)}</div>
       <div class="grow" style="min-width:0">
         <div class="title">${esc(e.name)}</div>
         <div class="muted"><span class="dot ${esc(e.status)}"></span>${esc(e.role||'')} • ${esc(divName(e.div))}</div>
@@ -924,7 +954,7 @@ function openDetail(id){
   setTimeout(()=>{suppressDetailClick=false;},2000);
   const wa=(e.wa||'').replace(/\D/g,'');
   $('detail-sheet').innerHTML=`
-    <div class="emp-ava" style="background:${esc(e.color)};width:58px;height:58px;font-size:27px">${themeIcon[e.theme]||'🧑'}</div>
+    <div class="emp-ava" style="background:${esc(e.color)};width:58px;height:58px;font-size:27px">${empIcon(e)}</div>
     <h2>${esc(e.name)}</h2>
     <div class="muted"><span class="dot ${esc(e.status)}"></span>${esc(e.role||'')} • ${esc(divName(e.div))}</div>
     <div class="contact-row">
@@ -932,6 +962,7 @@ function openDetail(id){
       <a class="c-tg" ${e.tg?`href="https://t.me/${esc(e.tg.replace(/^@/,''))}" target="_blank" rel="noopener"`:'style="opacity:.4;pointer-events:none"'}>Telegram</a>
       <a class="c-mail" ${e.email?`href="mailto:${esc(e.email)}"`:'style="opacity:.4;pointer-events:none"'}>Email</a>
     </div>
+    ${(e.theme==='manusia'||e.theme==='anak')?`<div class="kv"><span>${t('genderL')}</span><span>${t(e.gender==='perempuan'?'female':'male')}</span></div>`:''}
     <div class="kv"><span>${t('statusL')}</span><span>${esc(e.status)}</span></div>
     <div class="kv"><span>${t('taskNow')}</span><span>${esc(e.task||'-')}</span></div>
     <div class="kv"><span>WhatsApp</span><span>${esc(e.wa||'-')}</span></div>
@@ -964,7 +995,7 @@ function openEmpForm(e){
   $('emp-form-title').textContent=e?t('editEmpT'):t('addEmpT');
   $('f-id').value=e?e.id:''; $('f-name').value=e?e.name:''; $('f-role').value=e?e.role||'':'';
   fillSelect($('f-div'),S.divisions.map(d=>({v:d.id,label:d.name})),e?e.div:(S.divisions[0]||{}).id);
-  $('f-theme').value=e?e.theme:'manusia'; $('f-color').value=e?e.color:S.color;
+  $('f-theme').value=e?e.theme:'manusia'; $('f-gender').value=(e&&e.gender==='perempuan')?'perempuan':'laki'; $('f-color').value=e?e.color:S.color;
   $('f-status').value=e?e.status:'online'; $('f-task').value=e?e.task||'':'';
   $('f-wa').value=e?e.wa||'':''; $('f-tg').value=e?e.tg||'':''; $('f-email').value=e?e.email||'':'';
   $('f-name').focus();
@@ -974,7 +1005,7 @@ $('emp-cancel').onclick=()=>$('emp-form').classList.add('hidden');
 $('emp-form').addEventListener('submit',ev=>{
   ev.preventDefault();
   const data={name:$('f-name').value.trim(),role:$('f-role').value.trim(),div:$('f-div').value,
-    theme:$('f-theme').value,color:$('f-color').value,status:$('f-status').value,
+    theme:$('f-theme').value,gender:$('f-gender').value,color:$('f-color').value,status:$('f-status').value,
     task:$('f-task').value.trim(),wa:$('f-wa').value.trim(),tg:$('f-tg').value.trim().replace(/^@/,''),email:$('f-email').value.trim()};
   if(!data.name)return;
   const id=$('f-id').value;
@@ -1083,7 +1114,7 @@ $('import-file').addEventListener('change',async e=>{
   try{
     const data=JSON.parse(await f.text());
     if(!data||!Array.isArray(data.divisions)||!Array.isArray(data.employees))throw new Error('bad');
-    S=Object.assign(defaultState(),data); refresh(); toast(t('importOk'));
+    S=Object.assign(defaultState(),data); normalizeEmployees(S.employees); refresh(); toast(t('importOk'));
   }catch(err){toast(t('importBad'));}
   e.target.value='';
 });
@@ -1114,7 +1145,7 @@ function applyServerData(data){
     serverCompany=data.company;serverMe=data.me;serverMembers=data.members||[];
     serverAttendance=data.attendance_today||null;
     const keep={lang:S.lang,dark:S.dark,quality:S.quality,guided:true,chat:S.chat};
-    S=Object.assign(defaultState(),data.state,keep);
+    S=Object.assign(defaultState(),data.state,keep); normalizeEmployees(S.employees);
     save();renderAll();buildOffice();
   }finally{applyingServer=false;}
 }
