@@ -64,7 +64,9 @@
   .emp-ava{width:40px;height:40px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;font-weight:700}
   .task-done .title{text-decoration:line-through;color:var(--muted)}
   .status-btn{min-width:86px}
-  #chat-log{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  #chat-log,#ai-chat-log{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  .task-result{white-space:pre-wrap;background:var(--accent-soft);border-radius:10px;padding:9px 11px;margin-top:8px;font-size:13.5px}
+  .task-error{color:#dc2626;font-size:13px;margin-top:6px}
   .msg{max-width:88%;padding:8px 11px;border-radius:14px;background:var(--accent-soft);font-size:14px;align-self:flex-start}
   .msg .who{font-size:11.5px;font-weight:700;color:var(--accent)}
   body.dark .msg .who{color:#93c5fd}
@@ -132,6 +134,7 @@
       <button data-tab="tugas" data-i18n="tabTask">Tugas</button>
       <button data-tab="pengumuman" data-i18n="tabAnn">Pengumuman</button>
       <button data-tab="chat" data-i18n="tabChat">Chat</button>
+      <button data-tab="ai">🤖 Asisten AI</button>
       <button data-tab="pengaturan" data-i18n="tabSet">Pengaturan</button>
     </nav>
 
@@ -225,6 +228,57 @@
       </form>
     </div>
 
+    <!-- ASISTEN AI -->
+    <div class="tab-page" id="page-ai">
+      <h2>🤖 Ruang Asisten AI</h2>
+      <p class="muted" id="ai-status-note">Agent AI tinggal di ruangan khusus ini (maks 2). API key diatur HO/admin di Pengaturan dan hanya disimpan di server.</p>
+      <div class="row"><span class="grow" style="font-weight:700">Agent</span>
+        <button class="primary small" id="btn-add-agent">+ Agent</button></div>
+      <form id="agent-form" class="form-box hidden">
+        <div style="font-weight:700" id="agent-form-title">Tambah Agent</div>
+        <input type="hidden" id="a-id">
+        <label>Nama agent</label><input id="a-name" required maxlength="40" placeholder="mis. Nara">
+        <label>Jabatan</label><input id="a-role" maxlength="40" placeholder="Asisten AI">
+        <label>Instruksi agent</label><textarea id="a-instructions" rows="3" maxlength="2000" placeholder="Peran dan cara agent menjawab…"></textarea>
+        <label>Tema avatar</label>
+        <select id="a-theme"><option value="monster">👾 Monster lucu</option><option value="manusia">🧑 Manusia</option><option value="anak">🧒 Anak kecil</option><option value="pet">🐱 Pet</option></select>
+        <label>Jenis kelamin</label>
+        <select id="a-gender"><option value="laki">Laki-laki</option><option value="perempuan">Perempuan</option></select>
+        <label>Warna avatar</label><input type="color" id="a-color" value="#0ea5e9" style="height:42px;padding:4px">
+        <div class="row" style="margin-top:10px"><button type="submit" class="primary grow">Simpan Agent</button>
+        <button type="button" id="agent-cancel">Batal</button></div>
+      </form>
+      <div id="agent-list" style="margin:10px 0"></div>
+
+      <h2 style="margin-top:18px">💬 Chat dengan Agent</h2>
+      <div id="ai-chat-log"></div>
+      <form id="ai-chat-form">
+        <label>Pilih agent</label><select id="ai-chat-agent"></select>
+        <label>Pesan</label>
+        <div class="row"><input id="ai-chat-text" class="grow" required maxlength="1000" placeholder="Tanya atau suruh agent…">
+        <button class="primary" type="submit">Kirim</button></div>
+      </form>
+
+      <h2 style="margin-top:18px">🕐 Jadwal Otomatis Agent</h2>
+      <p class="muted">Diatur HO/admin. Di server, jadwal dijalankan pemicu cron Supabase; hasil masuk papan tugas dan notifikasi Telegram.</p>
+      <form id="schedule-form" class="form-box">
+        <label>Agent</label><select id="sch-agent"></select>
+        <label>Judul jadwal</label><input id="sch-title" maxlength="80" placeholder="mis. Ringkasan pagi">
+        <label>Tugas untuk agent</label><textarea id="sch-prompt" rows="2" required maxlength="1000" placeholder="Apa yang harus dikerjakan agent?"></textarea>
+        <label>Frekuensi</label>
+        <select id="sch-frequency"><option value="daily">Setiap hari</option><option value="interval">Setiap beberapa jam</option></select>
+        <label>Jam (harian)</label><input id="sch-time" type="time" value="09:00">
+        <label>Interval jam</label><input id="sch-interval" type="number" min="1" max="168" value="24">
+        <button class="primary" type="submit" style="margin-top:10px;width:100%">Simpan Jadwal</button>
+      </form>
+      <div id="schedule-list" style="margin-top:10px"></div>
+      <button id="btn-run-due" style="margin-top:8px">▶ Jalankan Jadwal Jatuh Tempo</button>
+
+      <h2 style="margin-top:18px">📁 Dokumen Google Drive</h2>
+      <p class="muted" id="drive-note">Link folder Drive admin belum diatur.</p>
+      <a id="drive-link" href="#" target="_blank" rel="noopener" class="hidden">Buka Google Drive Perusahaan</a>
+    </div>
+
     <!-- PENGATURAN -->
     <div class="tab-page" id="page-pengaturan">
       <h2 data-i18n="setTitle">Pengaturan Perusahaan</h2>
@@ -267,8 +321,37 @@
           <div id="srv-pending"></div>
         </div>
       </div>
+      <div id="ai-settings" class="hidden">
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+        <h2>🤖 API AI Perusahaan (HO/Admin)</h2>
+        <p class="muted" id="ai-key-status">API key belum terpasang.</p>
+        <label>Provider AI</label>
+        <select id="ai-provider">
+          <option value="groq">Groq</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">OpenAI-compatible lain</option>
+        </select>
+        <div id="ai-base-wrap" class="hidden">
+          <label>Base URL (https, tanpa API key di URL)</label>
+          <input id="ai-base-url" placeholder="https://contoh.com/v1" autocomplete="off">
+        </div>
+        <label>Model</label><input id="ai-model" maxlength="160" placeholder="mis. llama-3.3-70b-versatile" autocomplete="off">
+        <label>API key perusahaan</label>
+        <input id="ai-api-key" type="password" autocomplete="new-password" placeholder="Dikirim ke server, tidak ditampilkan lagi">
+        <p class="muted">Key hanya disimpan terenkripsi di server. Kosongkan saat mengubah provider/model bila key lama tetap dipakai.</p>
+        <div class="row wrap">
+          <button class="primary" id="btn-ai-save">Simpan API Key</button>
+          <button id="btn-ai-test">Tes Koneksi</button>
+          <button class="danger" id="btn-ai-delete">Hapus Key</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+        <h2>📁 Google Drive Admin</h2>
+        <label>Link folder Google Drive</label>
+        <input id="drive-url" placeholder="https://drive.google.com/…" autocomplete="off">
+        <button class="primary" id="btn-drive-save" style="margin-top:8px;width:100%">Simpan Link Drive</button>
+      </div>
       <p class="muted" data-i18n="saveNote">Semua perubahan tersimpan otomatis di perangkat ini (localStorage).</p>
-      <p class="muted" data-i18n="stageNote">Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.</p>
+      <p class="muted" data-i18n="stageNote">Tahap 3: Ruang Asisten AI dan jadwal agent. API key hanya disimpan di server.</p>
     </div>
   </aside>
 </main>
@@ -294,13 +377,15 @@ const KEY='virtual-office-v1';
    tabel langsung); bot token TIDAK PERNAH ditaruh di sini. */
 const VO_CONFIG={supabaseFunctionUrl:'https://zmtnggwlcegnxfpqpsua.supabase.co/functions/v1/virtual-office-api',supabaseAnonKey:'sb_publishable_ZESWBG-xmAPsvjZlwhXoIA_y6TEF40a',telegramBotUsername:'virtual_office_id_bot'};
 let serverMode=false,serverCompany=null,serverMe=null,serverMembers=[],serverAttendance=null,applyingServer=false,syncTimer=null;
+let serverAi={configured:false,provider:'',model:''},serverSchedules=[];
 const uid=()=>Math.random().toString(36).slice(2,9);
 function defaultState(){return {
   company:'Nusantara Kreatif', color:'#2563eb', dark:false, lang:'id', quality:'tinggi', guided:false,
   divisions:[
     {id:'ho',name:'Head Office',color:'#2563eb'},
     {id:'mkt',name:'Marketing',color:'#f59e0b'},
-    {id:'med',name:'Medsos Team',color:'#ec4899'}],
+    {id:'med',name:'Medsos Team',color:'#ec4899'},
+    {id:'ai',name:'Ruang Asisten AI',color:'#0ea5e9'}],
   employees:[
     {id:uid(),name:'Raka Pradana',role:'Head Office',div:'ho',theme:'manusia',gender:'laki',color:'#2563eb',status:'online',task:'Memimpin rapat pagi',wa:'6281200000001',tg:'raka_contoh',email:'raka@contoh.id'},
     {id:uid(),name:'Sinta Dewi',role:'Marketing Lead',div:'mkt',theme:'manusia',gender:'perempuan',color:'#f59e0b',status:'online',task:'Menyiapkan kampanye bulan ini',wa:'6281200000002',tg:'sinta_contoh',email:'sinta@contoh.id'},
@@ -314,14 +399,29 @@ function defaultState(){return {
     {id:uid(),title:'Upload 3 video pendek',div:'med',assignee:'Laras Ayu',status:'todo'},
     {id:uid(),title:'Laporan mingguan perusahaan',div:'ho',assignee:'Raka Pradana',status:'todo'}],
   announcements:[{id:uid(),text:'Selamat datang di kantor virtual! Rapat umum setiap Senin pukul 09.00.',at:Date.now()}],
-  chat:[{id:uid(),from:'Raka Pradana',text:'Selamat pagi semua, selamat bekerja!',at:Date.now()}]
+  chat:[{id:uid(),from:'Raka Pradana',text:'Selamat pagi semua, selamat bekerja!',at:Date.now()}],
+  agentSchedules:[],agentChat:[],driveUrl:''
 };}
-function normalizeEmployees(list){(list||[]).forEach(e=>{if(e.gender!=='perempuan')e.gender='laki';});return list;}
+function normalizeEmployees(list){(list||[]).forEach(e=>{if(e.gender!=='perempuan')e.gender='laki';e.is_agent=!!e.is_agent;if(e.is_agent)e.div='ai';});return list;}
+const SECRET_RE=/(api[_-]?key|secret|token|password|ciphertext)/i;
+function sanitizeForClient(v){
+  if(Array.isArray(v))return v.map(sanitizeForClient);
+  if(v&&typeof v==='object'){const o={};for(const[k,val]of Object.entries(v))if(!SECRET_RE.test(k))o[k]=sanitizeForClient(val);return o;}
+  return v;
+}
+function normalizeState(){
+  if(!Array.isArray(S.divisions))S.divisions=defaultState().divisions;
+  if(!S.divisions.some(d=>d.id==='ai'))S.divisions.push({id:'ai',name:'Ruang Asisten AI',color:'#0ea5e9'});
+  if(!Array.isArray(S.agentSchedules))S.agentSchedules=[];
+  if(!Array.isArray(S.agentChat))S.agentChat=[];
+  if(typeof S.driveUrl!=='string')S.driveUrl='';
+  normalizeEmployees(S.employees);
+}
 let S;
 try{ S=JSON.parse(localStorage.getItem(KEY))||defaultState(); }catch(e){ S=defaultState(); }
 if(!S.divisions||!S.employees) S=defaultState();
-normalizeEmployees(S.employees);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} scheduleSync();};
+S=sanitizeForClient(S); normalizeState();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(sanitizeForClient(S)));}catch(e){} scheduleSync();};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const divName=id=>(S.divisions.find(d=>d.id===id)||{}).name||'-';
@@ -329,8 +429,8 @@ const empById=id=>S.employees.find(e=>e.id===id);
 
 /* ---------- Bahasa ---------- */
 const L={
- id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Laki-laki',female:'Perempuan',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang'},
- en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fGender:'Gender',male:'Male',female:'Female',genderL:'Gender',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 1: single-company demo. Telegram login, multiple companies, and AI agents come in later stages.',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset'}
+ id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Laki-laki',female:'Perempuan',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 3: Ruang Asisten AI dan jadwal agent. API key hanya disimpan di server.',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang'},
+ en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fGender:'Gender',male:'Male',female:'Female',genderL:'Gender',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 3: AI Assistant Room and agent schedules. API keys live only on the server.',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset'}
 };
 const t=k=>(L[S.lang]||L.id)[k]||k;
 function applyLang(){
@@ -355,7 +455,8 @@ controls.target.set(0,1.2,0); controls.enableDamping=true; controls.dampingFacto
 controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=85;
 let userMovedCam=false; controls.addEventListener("start",()=>userMovedCam=true);
 function fitCamera(){ if(userMovedCam)return; const a=(wrap.clientWidth||800)/(wrap.clientHeight||500);
-  const d=Math.min(64,Math.max(22,30/a));
+  const rooms=Math.max(3,(S.divisions||[]).length);
+  const d=Math.min(86,Math.max(22,(rooms*10.5)/a));
   camera.position.set(0,d*0.56,d*0.86); controls.target.set(0,0.9,-0.7); }
 scene.add(new THREE.HemisphereLight(0xffffff,0xbcd3f5,1.2));
 const sun=new THREE.DirectionalLight(0xffffff,1.6);
@@ -884,7 +985,7 @@ function renderHeader(){
   $('online-badge').textContent=`● ${on} ${t('online')}`;
   document.title='Virtual Office — '+S.company;
 }
-function fillSelect(el,items,value){el.innerHTML=items.map(i=>`<option value="${esc(i.v)}">${esc(i.label)}</option>`).join('');if(value!==undefined)el.value=value;}
+function fillSelect(el,items,value){el.innerHTML=items.map(i=>`<option value="${esc(i.v)}">${esc(i.label)}</option>`).join('');if(value!==undefined&&items.some(i=>String(i.v)===String(value)))el.value=value;else if(items.length)el.value=items[0].v;}
 function renderEmployees(){
   $('div-list').innerHTML=S.divisions.map(d=>{
     const n=S.employees.filter(e=>e.div===d.id).length;
@@ -907,23 +1008,79 @@ function renderEmployees(){
     </div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
   fillSelect($('f-div'),S.divisions.map(d=>({v:d.id,label:d.name})),$('f-div').value);
   fillSelect($('task-div-filter'),[{v:'',label:t('allDiv')},...S.divisions.map(d=>({v:d.id,label:d.name}))],$('task-div-filter').value);
-  fillSelect($('task-assignee'),S.employees.map(e=>({v:e.name,label:e.name})),$('task-assignee').value);
+  fillSelect($('task-assignee'),S.employees.map(e=>({v:e.id,label:e.name+(e.is_agent?' 🤖':'')})),$('task-assignee').value);
   fillSelect($('chat-sender'),S.employees.map(e=>({v:e.id,label:e.name})),$('chat-sender').value);
   fillSelect($('chat-mention'),[{v:'',label:t('noMention')},...S.employees.map(e=>({v:e.id,label:e.name}))],$('chat-mention').value);
+}
+function taskAgent(x){
+  return S.employees.find(e=>e.is_agent&&(e.id===x.assigneeId||e.name===x.assignee))||null;
 }
 function renderTasks(){
   const f=$('task-div-filter').value, q=($('task-search').value||'').toLowerCase();
   const list=S.tasks.filter(x=>(!f||x.div===f)&&x.title.toLowerCase().includes(q));
-  $('task-list').innerHTML=list.map(x=>`
+  $('task-list').innerHTML=list.map(x=>{const ag=taskAgent(x);return `
     <div class="card ${x.status==='done'?'task-done':''}">
       <div class="title">${esc(x.title)}</div>
       <div style="margin:4px 0"><span class="chip">${esc(divName(x.div))}</span>
-      ${x.assignee?`<span class="chip">👤 ${esc(x.assignee)}</span>`:''}</div>
+      ${x.assignee?`<span class="chip">${ag?'🤖':'👤'} ${esc(x.assignee)}</span>`:''}</div>
+      ${x.result?`<div class="task-result">${esc(x.result)}</div>`:''}
+      ${x.run_error?`<div class="task-error">⚠️ ${esc(x.run_error)}</div>`:''}
       <div class="row">
         <button class="small status-btn" data-task-cycle="${x.id}">${t(x.status)} ▸</button>
+        ${ag?`<button class="small primary" data-task-run-agent="${x.id}">▶ Jalankan Agent</button>`:''}
         <span class="grow"></span>
         <button class="small danger" data-task-del="${x.id}">${t('del')}</button>
-      </div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
+      </div></div>`;}).join('')||`<p class="muted">${t('none')}</p>`;
+}
+const agents=()=>S.employees.filter(e=>e.is_agent);
+const isServerAdmin=()=>serverMode&&serverMe&&(serverMe.role==='ho'||serverMe.role==='admin');
+function renderAi(){
+  const list=agents();
+  $('agent-list').innerHTML=list.map(e=>`
+    <div class="card"><div class="emp-head">
+      <div class="emp-ava" style="background:${esc(e.color)}">${empIcon(e)}</div>
+      <div class="grow" style="min-width:0"><div class="title">🤖 ${esc(e.name)}</div>
+      <div class="muted">${esc(e.role||'Asisten AI')} • Ruang Asisten AI</div>
+      ${e.instructions?`<div class="muted">${esc(e.instructions)}</div>`:''}</div>
+      <button class="small" data-agent-edit="${e.id}">${t('edit')}</button>
+      <button class="small danger" data-agent-del="${e.id}">${t('del')}</button>
+    </div></div>`).join('')||'<p class="muted">Belum ada agent. Tambahkan maks 2 agent.</p>';
+  fillSelect($('ai-chat-agent'),list.map(e=>({v:e.id,label:e.name})),$('ai-chat-agent').value);
+  fillSelect($('sch-agent'),list.map(e=>({v:e.id,label:e.name})),$('sch-agent').value);
+  $('ai-chat-log').innerHTML=S.agentChat.slice(-30).map(m=>
+    `<div class="msg"><div class="who">${esc(m.from)}</div>${esc(m.text)}</div>`).join('');
+  const schedules=serverMode?serverSchedules:S.agentSchedules;
+  $('schedule-list').innerHTML=schedules.map(x=>{
+    const ag=S.employees.find(e=>e.id===(x.agent_client_key||x.agentId));
+    const when=x.frequency==='interval'?('tiap '+(x.interval_hours||x.intervalHours||24)+' jam')
+      :('harian '+(String(x.daily_time||x.dailyTime||'09:00').slice(0,5)));
+    return `<div class="card"><div class="title">🕐 ${esc(x.title||'Tugas terjadwal')}</div>
+      <div class="muted">🤖 ${esc(ag?ag.name:'Agent')} • ${esc(when)}${x.next_run_at?' • berikutnya '+esc(new Date(x.next_run_at).toLocaleString()):''}</div>
+      <div>${esc(x.prompt||'')}</div>
+      ${x.last_status?`<div class="muted">Terakhir: ${esc(x.last_status)}</div>`:''}
+      <div class="row" style="margin-top:6px"><span class="grow"></span>
+      <button class="small danger" data-schedule-del="${x.id}">${t('del')}</button></div></div>`;
+  }).join('')||'<p class="muted">Belum ada jadwal agent.</p>';
+  const drive=(serverCompany&&serverCompany.google_drive_url)||S.driveUrl||'';
+  $('drive-link').classList.toggle('hidden',!drive);
+  if(drive)$('drive-link').href=drive;
+  $('drive-note').textContent=drive?'Dokumen bersama perusahaan ada di Google Drive admin.':'Link folder Drive admin belum diatur.';
+  $('ai-status-note').textContent=serverMode
+    ?(serverAi.configured?('AI terpasang: '+serverAi.provider+' • '+serverAi.model+'. Agent maks 2 di ruangan khusus ini.')
+      :'API key AI belum terpasang. HO/admin memasangnya di Pengaturan.')
+    :'Mode demo lokal: chat/tugas agent memakai respons mock. API key sungguhan hanya dipasang HO/admin di Pengaturan saat terhubung server.';
+  // Pengaturan key + Drive khusus HO/admin server.
+  const show=isServerAdmin();
+  $('ai-settings').classList.toggle('hidden',!show);
+  if(show){
+    $('ai-key-status').textContent=serverAi.configured
+      ?('✅ API key terpasang ('+serverAi.provider+' • '+serverAi.model+'). Key tidak ditampilkan lagi.')
+      :'API key belum terpasang.';
+    if(serverAi.provider)$('ai-provider').value=serverAi.provider;
+    if(serverAi.model&&!$('ai-model').value)$('ai-model').value=serverAi.model;
+    $('ai-base-wrap').classList.toggle('hidden',$('ai-provider').value!=='custom');
+    if(drive&&!$('drive-url').value)$('drive-url').value=drive;
+  }
 }
 function renderAnn(){
   $('ann-list').innerHTML=[...S.announcements].reverse().map(a=>`
@@ -942,7 +1099,7 @@ function renderSettings(){
   $('set-quality').value=S.quality; $('set-lang').value=S.lang;
   $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
 }
-function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderSettings();}
+function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderAi();renderSettings();}
 function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
 
 /* detail sheet */
@@ -965,6 +1122,7 @@ function openDetail(id){
     ${(e.theme==='manusia'||e.theme==='anak')?`<div class="kv"><span>${t('genderL')}</span><span>${t(e.gender==='perempuan'?'female':'male')}</span></div>`:''}
     <div class="kv"><span>${t('statusL')}</span><span>${esc(e.status)}</span></div>
     <div class="kv"><span>${t('taskNow')}</span><span>${esc(e.task||'-')}</span></div>
+    ${e.is_agent?`<div class="kv"><span>Instruksi agent</span><span>${esc(e.instructions||'-')}</span></div>`:''}
     <div class="kv"><span>WhatsApp</span><span>${esc(e.wa||'-')}</span></div>
     <div class="kv"><span>Telegram</span><span>${e.tg?'@'+esc(e.tg.replace(/^@/,'')):'-'}</span></div>
     <div class="kv"><span>Email</span><span>${esc(e.email||'-')}</span></div>
@@ -1045,18 +1203,46 @@ document.addEventListener('click',e=>{
     task.status=task.status==='todo'?'doing':task.status==='doing'?'done':'todo'; refresh(false);
   }
   else if(el=q('[data-ann-del]')){S.announcements=S.announcements.filter(a=>a.id!==el.dataset.annDel);refresh(false);}
+  else if(el=q('[data-task-run-agent]')){const task=S.tasks.find(x=>x.id===el.dataset.taskRunAgent);if(task)runAgentTaskUi(task);}
+  else if(el=q('[data-agent-edit]'))openAgentForm(empById(el.dataset.agentEdit));
+  else if(el=q('[data-agent-del]'))deleteAgent(el.dataset.agentDel);
+  else if(el=q('[data-schedule-del]'))deleteSchedule(el.dataset.scheduleDel);
   else if(el=q('[data-color]')){S.color=el.dataset.color;refresh();}
 });
 
 /* tasks / announcements */
 $('task-div-filter').addEventListener('change',renderTasks);
 $('task-search').addEventListener('input',renderTasks);
-$('task-form').addEventListener('submit',ev=>{
+$('task-form').addEventListener('submit',async ev=>{
   ev.preventDefault(); const title=$('task-title').value.trim(); if(!title)return;
-  const div=$('task-div-filter').value||(S.divisions[0]||{}).id;
-  S.tasks.unshift({id:uid(),title,div,assignee:$('task-assignee').value,status:'todo'});
+  const assignee=empById($('task-assignee').value);
+  const div=assignee&&assignee.is_agent?'ai':($('task-div-filter').value||(S.divisions[0]||{}).id);
+  const task={id:uid(),title,div,assignee:assignee?assignee.name:'',
+    assigneeId:assignee?assignee.id:'',status:'todo',result:'',run_error:''};
+  S.tasks.unshift(task);
   $('task-title').value=''; refresh(false); toast(t('saved'));
+  if(assignee&&assignee.is_agent)await runAgentTaskUi(task);
 });
+async function runAgentTaskUi(task){
+  const ag=taskAgent(task); if(!ag)return;
+  task.status='doing'; task.run_error=''; renderTasks();
+  try{
+    if(serverMode&&serverCompany){
+      // Pastikan tugas tersinkron dulu, lalu server yang menjalankan agent.
+      await api('sync_state',{company_id:serverCompany.id,state:{
+        company:S.company,color:S.color,divisions:S.divisions,employees:S.employees,
+        tasks:S.tasks,announcements:S.announcements}});
+      const d=await api('run_agent_task',{company_id:serverCompany.id,
+        task_client_key:task.id,agent_id:ag.id});
+      task.status=d.task.status; task.result=d.task.result||''; task.run_error='';
+      toast('Tugas agent selesai');
+    }else{
+      task.result='[mock AI] Hasil untuk: '+task.title;
+      task.status='done'; toast('Tugas agent selesai (mock demo)');
+    }
+  }catch(e){task.status='todo';task.run_error=e.message;toast('Agent gagal: '+e.message);}
+  save(); renderTasks();
+}
 $('ann-form').addEventListener('submit',ev=>{
   ev.preventDefault(); const text=$('ann-text').value.trim(); if(!text)return;
   S.announcements.push({id:uid(),text,at:Date.now()}); $('ann-text').value=''; refresh(false); toast(t('saved'));
@@ -1093,6 +1279,165 @@ $('chat-form').addEventListener('submit',ev=>{
   }
 });
 
+/* ---------- Tahap 3: Asisten AI ---------- */
+function openAgentForm(e){
+  if(!e&&agents().length>=2){toast('Maksimal 2 agent AI');return;}
+  $('agent-form').classList.remove('hidden');
+  $('agent-form-title').textContent=e?'Ubah Agent':'Tambah Agent';
+  $('a-id').value=e?e.id:''; $('a-name').value=e?e.name:'';
+  $('a-role').value=e?e.role||'Asisten AI':'Asisten AI';
+  $('a-instructions').value=e?e.instructions||'':'';
+  $('a-theme').value=e?e.theme:'monster';
+  $('a-gender').value=(e&&e.gender==='perempuan')?'perempuan':'laki';
+  $('a-color').value=e?e.color:'#0ea5e9';
+  $('a-name').focus();
+}
+$('btn-add-agent').onclick=()=>openAgentForm(null);
+$('agent-cancel').onclick=()=>$('agent-form').classList.add('hidden');
+$('agent-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const id=$('a-id').value||('agent-'+uid());
+  if(!$('a-id').value&&agents().length>=2){toast('Maksimal 2 agent AI');return;}
+  const data={id,name:$('a-name').value.trim(),role:$('a-role').value.trim()||'Asisten AI',
+    div:'ai',theme:$('a-theme').value,gender:$('a-gender').value,color:$('a-color').value,
+    status:'online',task:'Siap membantu',wa:'',tg:'',email:'',is_agent:true,
+    instructions:$('a-instructions').value.trim()};
+  if(!data.name)return;
+  try{
+    if(serverMode&&serverCompany){
+      if(!isServerAdmin())throw new Error('Hanya HO/admin yang bisa mengatur agent');
+      await api('save_agent',{company_id:serverCompany.id,agent_id:id,name:data.name,
+        role:data.role,instructions:data.instructions,theme:data.theme,
+        gender:data.gender,color:data.color});
+    }
+    const old=empById(id);
+    if(old)Object.assign(old,data);else S.employees.push(data);
+    $('agent-form').classList.add('hidden'); refresh(); toast(t('saved'));
+  }catch(e){toast('Gagal: '+e.message);}
+});
+async function deleteAgent(id){
+  if(!confirm(t('confirmDel')))return;
+  try{
+    if(serverMode&&serverCompany){
+      if(!isServerAdmin())throw new Error('Hanya HO/admin yang bisa mengatur agent');
+      await api('delete_agent',{company_id:serverCompany.id,agent_id:id});
+      serverSchedules=serverSchedules.map(x=>(x.agent_client_key===id?{...x,enabled:false}:x));
+    }
+    S.employees=S.employees.filter(e=>e.id!==id);
+    S.agentSchedules=S.agentSchedules.filter(x=>x.agentId!==id);
+    refresh();
+  }catch(e){toast('Gagal: '+e.message);}
+}
+$('ai-chat-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const ag=empById($('ai-chat-agent').value); const text=$('ai-chat-text').value.trim();
+  if(!ag||!text){toast('Tambahkan agent dulu');return;}
+  S.agentChat.push({id:uid(),from:'Kamu',text,at:Date.now()});
+  $('ai-chat-text').value=''; save(); renderAi();
+  // Gelembung di atas avatar agent.
+  const actor=actors.get(ag.id);
+  try{
+    let reply;
+    if(serverMode&&serverCompany){
+      const d=await api('chat_agent',{company_id:serverCompany.id,agent_id:ag.id,message:text});
+      reply=d.reply;
+    }else reply='[mock AI] Siap, saya bantu: '+text;
+    S.agentChat.push({id:uid(),from:'🤖 '+ag.name,text:reply,at:Date.now()});
+    if(actor){if(actor.bubble)actor.group.remove(actor.bubble);
+      actor.bubble=bubbleSprite(reply.slice(0,90));
+      actor.bubble.position.set(0,3.25,0);actor.group.add(actor.bubble);
+      actor.bubbleUntil=clock.elapsedTime+6;}
+  }catch(e){
+    S.agentChat.push({id:uid(),from:'🤖 '+ag.name,text:'⚠️ '+e.message,at:Date.now()});
+  }
+  save(); renderAi();
+});
+$('schedule-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const ag=empById($('sch-agent').value);
+  if(!ag){toast('Tambahkan agent dulu');return;}
+  const data={agentId:ag.id,title:$('sch-title').value.trim()||'Tugas terjadwal',
+    prompt:$('sch-prompt').value.trim(),frequency:$('sch-frequency').value,
+    dailyTime:$('sch-time').value||'09:00',
+    intervalHours:Math.min(168,Math.max(1,Number($('sch-interval').value)||24))};
+  if(!data.prompt)return;
+  try{
+    if(serverMode&&serverCompany){
+      if(!isServerAdmin())throw new Error('Hanya HO/admin yang bisa mengatur jadwal');
+      const d=await api('save_agent_schedule',{company_id:serverCompany.id,
+        agent_id:ag.id,title:data.title,prompt:data.prompt,frequency:data.frequency,
+        daily_time:data.dailyTime,interval_hours:data.intervalHours});
+      serverSchedules.push(d.schedule);
+    }else{
+      S.agentSchedules.push({id:uid(),...data,enabled:true});
+    }
+    $('sch-prompt').value=''; save(); renderAi(); toast('Jadwal tersimpan');
+  }catch(e){toast('Gagal: '+e.message);}
+});
+async function deleteSchedule(id){
+  if(!confirm(t('confirmDel')))return;
+  try{
+    if(serverMode&&serverCompany){
+      if(!isServerAdmin())throw new Error('Hanya HO/admin yang bisa mengatur jadwal');
+      await api('delete_agent_schedule',{company_id:serverCompany.id,schedule_id:id});
+      serverSchedules=serverSchedules.filter(x=>x.id!==id);
+    }else S.agentSchedules=S.agentSchedules.filter(x=>x.id!==id);
+    save(); renderAi();
+  }catch(e){toast('Gagal: '+e.message);}
+}
+$('btn-run-due').onclick=async()=>{
+  try{
+    if(serverMode&&serverCompany){
+      if(!isServerAdmin())throw new Error('Hanya HO/admin yang bisa menjalankan jadwal');
+      const d=await api('run_due_schedules',{company_id:serverCompany.id});
+      toast(d.results.length?('Jadwal dijalankan: '+d.results.length):'Tidak ada jadwal jatuh tempo');
+      await serverBootstrap();
+    }else toast('Jadwal otomatis berjalan di server; demo lokal tidak menjalankannya.');
+  }catch(e){toast('Gagal: '+e.message);}
+};
+/* Pengaturan API key + Drive: key TIDAK PERNAH masuk state/localStorage/ekspor. */
+$('ai-provider').addEventListener('change',e=>{
+  $('ai-base-wrap').classList.toggle('hidden',e.target.value!=='custom');
+});
+$('btn-ai-save').onclick=async()=>{
+  const keyInput=$('ai-api-key');
+  try{
+    if(!isServerAdmin())throw new Error('Hanya HO/admin server yang bisa memasang API key');
+    const d=await api('save_ai_settings',{company_id:serverCompany.id,
+      provider:$('ai-provider').value,base_url:$('ai-base-url').value.trim(),
+      model:$('ai-model').value.trim(),api_key:keyInput.value.trim()});
+    serverAi=d.ai; toast('API key tersimpan di server');
+  }catch(e){toast('Gagal: '+e.message);}
+  keyInput.value=''; renderAi();
+};
+$('btn-ai-test').onclick=async()=>{
+  const keyInput=$('ai-api-key');
+  try{
+    if(!isServerAdmin())throw new Error('Hanya HO/admin server yang bisa mengetes API key');
+    const d=await api('test_ai_settings',{company_id:serverCompany.id,
+      provider:$('ai-provider').value,base_url:$('ai-base-url').value.trim(),
+      model:$('ai-model').value.trim(),api_key:keyInput.value.trim()});
+    toast('Koneksi AI berhasil: '+d.model);
+  }catch(e){toast('Tes gagal: '+e.message);}
+  keyInput.value='';
+};
+$('btn-ai-delete').onclick=async()=>{
+  if(!confirm('Hapus API key perusahaan dari server?'))return;
+  try{
+    const d=await api('delete_ai_settings',{company_id:serverCompany.id});
+    serverAi=d.ai; $('ai-api-key').value=''; renderAi(); toast('API key dihapus');
+  }catch(e){toast('Gagal: '+e.message);}
+};
+$('btn-drive-save').onclick=async()=>{
+  try{
+    if(!isServerAdmin())throw new Error('Hanya HO/admin server yang bisa mengatur Drive');
+    const d=await api('save_drive_link',{company_id:serverCompany.id,
+      google_drive_url:$('drive-url').value.trim()});
+    serverCompany.google_drive_url=d.google_drive_url; S.driveUrl=d.google_drive_url;
+    save(); renderAi(); toast('Link Drive tersimpan');
+  }catch(e){toast('Gagal: '+e.message);}
+};
+
 /* settings */
 $('set-company').addEventListener('input',e=>{S.company=e.target.value||'Virtual Office';save();renderHeader();});
 $('set-company').addEventListener('change',()=>buildOffice());
@@ -1104,7 +1449,7 @@ $('set-lang').addEventListener('change',e=>{S.lang=e.target.value;refresh(false)
 $('btn-lang').onclick=()=>{S.lang=S.lang==='id'?'en':'id';refresh(false);};
 $('btn-dark').onclick=()=>{S.dark=!S.dark;refresh();};
 $('btn-export').onclick=()=>{
-  const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify(sanitizeForClient(S),null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download='virtual-office.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
@@ -1114,7 +1459,7 @@ $('import-file').addEventListener('change',async e=>{
   try{
     const data=JSON.parse(await f.text());
     if(!data||!Array.isArray(data.divisions)||!Array.isArray(data.employees))throw new Error('bad');
-    S=Object.assign(defaultState(),data); normalizeEmployees(S.employees); refresh(); toast(t('importOk'));
+    S=Object.assign(defaultState(),sanitizeForClient(data)); normalizeState(); refresh(); toast(t('importOk'));
   }catch(err){toast(t('importBad'));}
   e.target.value='';
 });
@@ -1144,8 +1489,12 @@ function applyServerData(data){
   try{
     serverCompany=data.company;serverMe=data.me;serverMembers=data.members||[];
     serverAttendance=data.attendance_today||null;
-    const keep={lang:S.lang,dark:S.dark,quality:S.quality,guided:true,chat:S.chat};
-    S=Object.assign(defaultState(),data.state,keep); normalizeEmployees(S.employees);
+    serverAi=data.ai||{configured:false,provider:'',model:''};
+    serverSchedules=data.agent_schedules||[];
+    const keep={lang:S.lang,dark:S.dark,quality:S.quality,guided:true,chat:S.chat,
+      agentChat:S.agentChat,agentSchedules:S.agentSchedules,
+      driveUrl:(data.company&&data.company.google_drive_url)||''};
+    S=Object.assign(defaultState(),sanitizeForClient(data.state),keep); normalizeState();
     save();renderAll();buildOffice();
   }finally{applyingServer=false;}
 }
@@ -1229,7 +1578,7 @@ $('server-panel').addEventListener('click',async e=>{
 renderAll(); buildOffice(); resize(); animate();
 if(!S.guided)$('guide').classList.add('open');
 serverBootstrap();
-window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},openDetail,showTab};
+window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},openDetail,showTab,renderAi,sanitizeForClient};
 </script>
 </body>
 </html>
