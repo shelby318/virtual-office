@@ -97,6 +97,7 @@
     .head-text h1{font-size:16px}
   }
 </style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -240,6 +241,27 @@
         <input type="file" id="import-file" accept="application/json,.json" class="hidden">
         <button id="btn-reset" class="danger" data-i18n="reset">Atur Ulang Demo</button>
       </div>
+      <div id="server-panel" class="hidden">
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+        <h2>☁️ Server (Tahap 2)</h2>
+        <p class="muted" id="server-status">Menghubungkan…</p>
+        <div id="server-create" class="hidden">
+          <label>Nama perusahaan baru</label><input id="srv-company-name" maxlength="80" placeholder="Nama perusahaan">
+          <button class="primary" id="srv-create-btn" style="margin-top:8px;width:100%">Buat Perusahaan (jadi HO/Admin)</button>
+          <label>atau masuk dengan kode undangan</label><input id="srv-invite-code" maxlength="80" placeholder="Kode undangan">
+          <button id="srv-join-btn" style="margin-top:8px;width:100%">Masuk dengan Undangan</button>
+        </div>
+        <div id="server-company" class="hidden">
+          <div class="row wrap">
+            <button class="primary" id="srv-clock-btn">🕐 Absen Masuk/Pulang</button>
+            <button id="srv-invite-btn">✉️ Buat Undangan 24 Jam</button>
+            <button id="srv-backup-btn">⬇ Cadangan Data</button>
+          </div>
+          <p class="muted" id="srv-attendance"></p>
+          <p class="muted" id="srv-invite-out" style="word-break:break-all"></p>
+          <div id="srv-pending"></div>
+        </div>
+      </div>
       <p class="muted" data-i18n="saveNote">Semua perubahan tersimpan otomatis di perangkat ini (localStorage).</p>
       <p class="muted" data-i18n="stageNote">Tahap 1: demo satu perusahaan. Login Telegram, banyak perusahaan, dan agent AI menyusul di tahap berikutnya.</p>
     </div>
@@ -262,6 +284,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /* ---------- Data ---------- */
 const KEY='virtual-office-v1';
+/* Tahap 2: isi setelah provisioning Supabase + bot Telegram (lihat README.md).
+   Kosong = mode demo lokal. Anon key aman dipublikasikan (RLS menolak akses
+   tabel langsung); bot token TIDAK PERNAH ditaruh di sini. */
+const VO_CONFIG={supabaseFunctionUrl:'https://zmtnggwlcegnxfpqpsua.supabase.co/functions/v1/virtual-office-api',supabaseAnonKey:'sb_publishable_ZESWBG-xmAPsvjZlwhXoIA_y6TEF40a',telegramBotUsername:'virtual_office_id_bot'};
+let serverMode=false,serverCompany=null,serverMe=null,serverMembers=[],serverAttendance=null,applyingServer=false,syncTimer=null;
 const uid=()=>Math.random().toString(36).slice(2,9);
 function defaultState(){return {
   company:'Nusantara Kreatif', color:'#2563eb', dark:false, lang:'id', quality:'tinggi', guided:false,
@@ -287,7 +314,7 @@ function defaultState(){return {
 let S;
 try{ S=JSON.parse(localStorage.getItem(KEY))||defaultState(); }catch(e){ S=defaultState(); }
 if(!S.divisions||!S.employees) S=defaultState();
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} scheduleSync();};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const divName=id=>(S.divisions.find(d=>d.id===id)||{}).name||'-';
@@ -885,7 +912,7 @@ function renderSettings(){
   $('set-quality').value=S.quality; $('set-lang').value=S.lang;
   $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
 }
-function renderAll(){applyLang();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderSettings();}
+function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderSettings();}
 function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
 
 /* detail sheet */
@@ -1063,9 +1090,114 @@ $('import-file').addEventListener('change',async e=>{
 $('btn-reset').onclick=()=>{if(confirm(t('confirmDel'))){S=defaultState();S.guided=true;refresh();toast(t('resetOk'));}};
 $('guide-ok').onclick=()=>{S.guided=true;save();$('guide').classList.remove('open');};
 
+
+/* ---------- Tahap 2: Supabase + Telegram (aktif hanya bila VO_CONFIG diisi) ---------- */
+function scheduleSync(){
+  if(!serverMode||applyingServer||!serverCompany)return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(()=>{api('sync_state',{company_id:serverCompany.id,state:{
+    company:S.company,color:S.color,divisions:S.divisions,employees:S.employees,
+    tasks:S.tasks,announcements:S.announcements}}).catch(()=>toast('Sinkronisasi gagal, data lokal tetap tersimpan'));},900);
+}
+async function api(action,payload={}){
+  const initData=(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||'';
+  const res=await fetch(VO_CONFIG.supabaseFunctionUrl,{method:'POST',
+    headers:{'content-type':'application/json',...(VO_CONFIG.supabaseAnonKey?{apikey:VO_CONFIG.supabaseAnonKey}:{})},
+    body:JSON.stringify({initData,action,payload})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(data.error||('HTTP '+res.status));
+  return data;
+}
+function applyServerData(data){
+  applyingServer=true;
+  try{
+    serverCompany=data.company;serverMe=data.me;serverMembers=data.members||[];
+    serverAttendance=data.attendance_today||null;
+    const keep={lang:S.lang,dark:S.dark,quality:S.quality,guided:true,chat:S.chat};
+    S=Object.assign(defaultState(),data.state,keep);
+    save();renderAll();buildOffice();
+  }finally{applyingServer=false;}
+}
+function renderServerPanel(){
+  const panel=$('server-panel');if(!panel)return;
+  const configured=!!VO_CONFIG.supabaseFunctionUrl;
+  panel.classList.toggle('hidden',!configured);
+  if(!configured)return;
+  const st=$('server-status');
+  if(serverCompany&&serverMe){
+    st.textContent='Terhubung: '+serverCompany.name+' ('+serverCompany.slug+') • peran '+serverMe.role;
+    $('server-create').classList.add('hidden');$('server-company').classList.remove('hidden');
+    const a=serverAttendance;
+    $('srv-attendance').textContent=a?
+      ('Absensi hari ini: masuk '+(a.clock_in_at?new Date(a.clock_in_at).toLocaleTimeString():'-')+
+       ' • pulang '+(a.clock_out_at?new Date(a.clock_out_at).toLocaleTimeString():'-')):'Belum absen hari ini.';
+    const pending=serverMembers.filter(m=>m.status==='pending');
+    const isAdmin=serverMe.role==='ho'||serverMe.role==='admin';
+    $('srv-pending').innerHTML=(isAdmin&&pending.length)?
+      '<label>Menunggu persetujuan</label>'+pending.map(m=>
+        '<div class="card"><div class="row"><span class="grow">'+esc(m.display_name||m.telegram_username||m.telegram_id)+'</span>'+
+        '<button class="small primary" data-approve="'+m.id+'">Setujui</button>'+
+        '<button class="small danger" data-reject="'+m.id+'">Tolak</button></div></div>').join(''):'';
+    $('srv-invite-btn').style.display=isAdmin?'':'none';
+    $('srv-backup-btn').style.display=isAdmin?'':'none';
+  }else{
+    $('server-create').classList.remove('hidden');$('server-company').classList.add('hidden');
+  }
+}
+async function serverBootstrap(extra={}){
+  if(!VO_CONFIG.supabaseFunctionUrl)return;
+  const initData=(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||'';
+  renderServerPanel();
+  if(!initData){$('server-status').textContent='Mode server aktif: buka halaman ini lewat bot Telegram untuk masuk. Sementara menampilkan demo lokal.';return;}
+  try{
+    if(window.Telegram&&Telegram.WebApp)Telegram.WebApp.ready();
+    const slug=new URLSearchParams(location.search).get('company')||undefined;
+    const data=await api('bootstrap',{company_slug:slug,...extra});
+    if(data.needs_company){serverMode=true;$('server-status').textContent='Buat perusahaan baru atau masuk dengan kode undangan.';showTab('pengaturan');renderServerPanel();return;}
+    if(data.pending){serverMode=true;$('server-status').textContent='Menunggu persetujuan HO/admin '+data.company.name+'.';showTab('pengaturan');renderServerPanel();return;}
+    serverMode=true;applyServerData(data);toast('Terhubung ke '+serverCompany.name);
+  }catch(e){$('server-status').textContent='Gagal terhubung ke server: '+e.message;}
+}
+$('srv-create-btn').onclick=async()=>{
+  const name=$('srv-company-name').value.trim();if(!name)return;
+  try{const data=await api('create_company',{name});serverMode=true;applyServerData(data);toast('Perusahaan dibuat');}
+  catch(e){toast('Gagal: '+e.message);}
+};
+$('srv-join-btn').onclick=()=>serverBootstrap({invite_code:$('srv-invite-code').value.trim()});
+$('srv-clock-btn').onclick=async()=>{
+  try{const d=await api('clock',{company_id:serverCompany.id});
+    serverAttendance=d.attendance;renderServerPanel();
+    toast(d.attendance.action==='clock_in'?'Absen masuk tercatat':'Absen pulang tercatat');}
+  catch(e){toast(e.message.includes('ALREADY')?'Absensi hari ini sudah lengkap':'Gagal: '+e.message);}
+};
+$('srv-invite-btn').onclick=async()=>{
+  try{const d=await api('create_invite',{company_id:serverCompany.id});
+    const link=VO_CONFIG.telegramBotUsername?
+      'https://t.me/'+VO_CONFIG.telegramBotUsername+'?startapp=invite_'+d.invite_code:d.invite_code;
+    $('srv-invite-out').textContent='Undangan berlaku 24 jam, sekali pakai: '+link;}
+  catch(e){toast('Gagal: '+e.message);}
+};
+$('srv-backup-btn').onclick=async()=>{
+  try{const d=await api('export_backup',{company_id:serverCompany.id});
+    const blob=new Blob([JSON.stringify(d.backup,null,2)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='virtual-office-backup-'+serverCompany.slug+'.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+  catch(e){toast('Gagal: '+e.message);}
+};
+$('server-panel').addEventListener('click',async e=>{
+  const ap=e.target.closest('[data-approve]'),rj=e.target.closest('[data-reject]');
+  if(!ap&&!rj)return;
+  try{await api('approve_member',{company_id:serverCompany.id,
+      member_id:(ap||rj).dataset.approve||(ap||rj).dataset.reject,approve:!!ap});
+    await serverBootstrap();}
+  catch(err){toast('Gagal: '+err.message);}
+});
+
 /* init */
 renderAll(); buildOffice(); resize(); animate();
 if(!S.guided)$('guide').classList.add('open');
+serverBootstrap();
 window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},openDetail,showTab};
 </script>
 </body>
