@@ -2,3 +2,4 @@ project_id = "zmtnggwlcegnxfpqpsua"
 
 [functions.virtual-office-api]
 verify_jwt = false
+# Production deploy via Supabase GitHub integration (B1-B7 fixes).
