@@ -133,13 +133,66 @@ const AI_PROVIDERS: Record<string, string> = {
   openrouter: "https://openrouter.ai/api/v1",
   custom: "",
 };
+// B2: client_key hanya pola aman. Menutup XSS lewat id dan kerusakan filter
+// PostgREST (koma/kutip/kurung di not.in). Kunci sah aplikasi: uid acak,
+// emp-<uuid>, agent-…, sched-<uuid>-<timestamp>, op-… (semua cocok pola ini).
+const CLIENT_KEY_RE = /^[A-Za-z0-9_-]{1,80}$/;
+function validClientKey(value: unknown): string {
+  const key = String(value ?? "");
+  if (!CLIENT_KEY_RE.test(key)) throw new Error("CLIENT_KEY_INVALID");
+  return key;
+}
+const validClientKeyOrEmpty = (value: unknown) => {
+  const key = String(value ?? "");
+  return CLIENT_KEY_RE.test(key) ? key : "";
+};
+// B3: kunci yang DIKENAL klien (pernah diterima dari server). Hanya record
+// dikenal yang hilang dari daftar klien yang boleh dihapus/diarsipkan;
+// record baru buatan orang lain yang belum dikenal klien tidak disentuh.
+// Klien lama tanpa daftar known = tidak ada penghapusan massal sama sekali.
+function knownKeys(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map((v) => String(v ?? ""))
+    .filter((k) => CLIENT_KEY_RE.test(k)))].slice(0, 2000);
+}
+const missingKnown = (known: string[], current: string[]) => {
+  const cur = new Set(current);
+  return known.filter((k) => !cur.has(k));
+};
+const inList = (keys: string[]) => keys.map((k) => `"${k}"`).join(",");
+
+// B6: kunci API terdekripsi hanya boleh dikirim ke host penyedia AI yang
+// dikenal. Host lain (termasuk IP privat/localhost) ditolak sebelum dekripsi.
+const AI_ALLOWED_HOSTS = new Set([
+  "api.openai.com", "api.anthropic.com", "api.groq.com", "openrouter.ai",
+  "generativelanguage.googleapis.com", "aiplatform.googleapis.com",
+  "api.deepseek.com", "api.x.ai", "api.mistral.ai", "api.together.xyz",
+  "api.fireworks.ai", "api.cerebras.ai", "api.sambanova.ai",
+  "api.perplexity.ai", "api.cohere.com", "api.deepinfra.com",
+  "api.novita.ai", "api.siliconflow.cn", "api.siliconflow.com",
+  "dashscope.aliyuncs.com", "api.moonshot.ai", "api.z.ai",
+  "open.bigmodel.cn", "api.minimax.io", "api.huggingface.co",
+  "router.huggingface.co", "api.cloudflare.com",
+]);
+const AI_ALLOWED_SUFFIXES = [".openai.azure.com", ".amazonaws.com"];
+function aiHostAllowed(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (!host || host === "localhost" || host.endsWith(".local") ||
+      host.endsWith(".internal") || /^[0-9.]+$/.test(host) ||
+      host.includes(":") || host.includes("["))
+    return false;
+  return AI_ALLOWED_HOSTS.has(host) ||
+    AI_ALLOWED_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
 function resolveProvider(provider: string, baseUrl: string) {
   if (!(provider in AI_PROVIDERS)) throw new Error("PROVIDER_INVALID");
   if (provider !== "custom") return { provider, baseUrl: AI_PROVIDERS[provider] };
   let u: URL;
   try { u = new URL(String(baseUrl || "")); } catch { throw new Error("BASE_URL_INVALID"); }
-  if (u.protocol !== "https:" || u.username || u.password || u.search)
+  if (u.protocol !== "https:" || u.username || u.password || u.search ||
+      (u.port && u.port !== "443"))
     throw new Error("BASE_URL_INVALID");
+  if (!aiHostAllowed(u.hostname)) throw new Error("BASE_URL_NOT_ALLOWED");
   return { provider, baseUrl: u.toString().replace(/\/$/, "") };
 }
 function validateDriveUrl(url: string): string {
@@ -239,7 +292,10 @@ async function callCompanyAi(companyId: string,
   if (AI_MOCK) return callAiWith({ baseUrl: "", model: "mock", apiKey: "" }, messages);
   const row = await aiSecretRow(companyId);
   if (!row) throw new Error("AI_NOT_CONFIGURED");
-  return callAiWith({ baseUrl: row.base_url, model: row.model,
+  // Validasi ulang host tersimpan SEBELUM dekripsi (baris lama mungkin
+  // menunjuk host yang kini tidak diizinkan).
+  const { baseUrl } = resolveProvider(row.provider, row.base_url);
+  return callAiWith({ baseUrl, model: row.model,
     apiKey: await decryptAiKey(row.api_key_ciphertext) }, messages);
 }
 async function findAgent(companyId: string, agentClientKey: string) {
@@ -361,7 +417,8 @@ function normalizeDecor(input: any) {
   for (const [room, cfg] of Object.entries(input ?? {})) {
     if (!cfg || typeof cfg !== "object") continue;
     const c: any = cfg;
-    out[String(room).slice(0, 60)] = {
+    if (!CLIENT_KEY_RE.test(String(room))) continue;
+    out[String(room)] = {
       preset: DECOR_PRESETS.includes(c.preset) ? c.preset : "standar",
       wall: /^#[0-9a-f]{6}$/i.test(c.wall ?? "") ? c.wall : "",
       accent: /^#[0-9a-f]{6}$/i.test(c.accent ?? "") ? c.accent : "",
@@ -541,8 +598,9 @@ Deno.serve(async (req: Request) => {
           const inv = (await q("invites", `code_hash=eq.${codeHash}&select=company_id`))[0];
           if (inv) {
             const existing = await membership(inv.company_id, tid);
-            // Anggota active: akses tanpa undangan ulang, undangan tidak terpakai.
-            if (!existing || existing.status !== "active") {
+            // Anggota active/pending: undangan sudah pernah diterima;
+            // Coba Lagi tidak boleh memakai ulang kode yang sama (B5).
+            if (!existing || existing.status === "archived") {
               const accepted = await rpc("vo_accept_invite", {
                 p_code_hash: codeHash, p_telegram_id: tid,
                 p_username: user.username ?? null, p_display_name: displayName(user),
@@ -670,7 +728,7 @@ Deno.serve(async (req: Request) => {
                 ? { telegram_group_chat_id: payload.telegram_group_chat_id } : {}),
             }) });
           const divRows = (s.divisions ?? []).map((d: any, i: number) => ({
-            company_id: cid, client_key: String(d.id), name: String(d.name).slice(0, 60),
+            company_id: cid, client_key: validClientKey(d.id), name: String(d.name).slice(0, 60),
             color: d.color ?? "#0ea5e9", sort: i,
           }));
           if (divRows.length)
@@ -682,7 +740,7 @@ Deno.serve(async (req: Request) => {
           const divs = await q("divisions", `company_id=eq.${cid}&select=id,client_key`);
           const divId = new Map(divs.map((d: any) => [d.client_key, d.id]));
           const empRows = (s.employees ?? []).map((e: any) => ({
-            company_id: cid, client_key: String(e.id),
+            company_id: cid, client_key: validClientKey(e.id),
             // Agent selalu tinggal di Ruang Asisten AI.
             division_id: divId.get(e.is_agent
               ? (e.agent_kind === "operator" ? "operator" : "ai") : e.div) ?? null,
@@ -704,16 +762,20 @@ Deno.serve(async (req: Request) => {
               headers: { prefer: "resolution=merge-duplicates,return=representation" },
               body: JSON.stringify(empRows),
             });
-          // Karyawan yang dihapus di UI diarsipkan, bukan dihapus permanen.
-          const keep = empRows.map((e: any) => `"${e.client_key}"`).join(",");
-          await db(`employees?company_id=eq.${cid}&archived_at=is.null` +
-              (keep ? `&client_key=not.in.(${keep})` : ""),
-            { method: "PATCH", body: JSON.stringify({ archived_at: new Date().toISOString() }) });
-          const keepDiv = divRows.map((d: any) => `"${d.client_key}"`).join(",");
-          if (keepDiv)
-            // Ruang Rapat + Asisten AI + Operator Web tidak pernah ikut terhapus,
-            // termasuk bila klien lama belum mengenal ruangan bawaan itu.
-            await db(`divisions?company_id=eq.${cid}&client_key=neq.meeting&client_key=neq.ai&client_key=neq.operator&client_key=not.in.(${keepDiv})`,
+          // B3: hanya karyawan/divisi yang dikenal klien dan kini hilang
+          // dari daftarnya yang diarsipkan/dihapus. Record yang belum
+          // dikenal klien (baru dibuat orang lain) tidak disentuh.
+          const goneEmp = missingKnown(knownKeys(payload.known?.employees),
+            empRows.map((e: any) => e.client_key));
+          if (goneEmp.length)
+            await db(`employees?company_id=eq.${cid}&archived_at=is.null&client_key=in.(${inList(goneEmp)})`,
+              { method: "PATCH", body: JSON.stringify({ archived_at: new Date().toISOString() }) });
+          const goneDiv = missingKnown(knownKeys(payload.known?.divisions),
+            divRows.map((d: any) => d.client_key))
+            .filter((k) => !["meeting", "ai", "operator"].includes(k));
+          if (goneDiv.length)
+            // Ruang Rapat + Asisten AI + Operator Web tidak pernah ikut terhapus.
+            await db(`divisions?company_id=eq.${cid}&client_key=in.(${inList(goneDiv)})`,
               { method: "DELETE" });
         }
         if (isAdmin(me) && s.decor) {
@@ -733,9 +795,9 @@ Deno.serve(async (req: Request) => {
         const divs = await q("divisions", `company_id=eq.${cid}&select=id,client_key`);
         const divId = new Map(divs.map((d: any) => [d.client_key, d.id]));
         const taskRows = (s.tasks ?? []).map((t: any) => ({
-          company_id: cid, client_key: String(t.id), division_id: divId.get(t.div) ?? null,
+          company_id: cid, client_key: validClientKey(t.id), division_id: divId.get(t.div) ?? null,
           title: String(t.title).slice(0, 200), assignee_name: String(t.assignee ?? ""),
-          assignee_client_key: String(t.assigneeId ?? ""),
+          assignee_client_key: validClientKeyOrEmpty(t.assigneeId),
           status: ["todo", "doing", "done"].includes(t.status) ? t.status : "todo",
           created_by: me.id,
         }));
@@ -751,7 +813,7 @@ Deno.serve(async (req: Request) => {
           await db(`tasks?company_id=eq.${cid}&client_key=eq.${encodeURIComponent(t.client_key)}&kind=neq.operator`,
             { method: "PATCH", body: JSON.stringify({ status: t.status, title: t.title }) });
         const annRows = (s.announcements ?? []).map((a: any) => ({
-          company_id: cid, client_key: String(a.id),
+          company_id: cid, client_key: validClientKey(a.id),
           body: String(a.text).slice(0, 1000), created_by: me.id,
         }));
         let newAnn: any[] = [];
@@ -761,12 +823,38 @@ Deno.serve(async (req: Request) => {
             headers: { prefer: "resolution=ignore-duplicates,return=representation" },
             body: JSON.stringify(annRows),
           });
-        const keepTask = taskRows.map((x: any) => `"${x.client_key}"`).join(",");
-        await db(`tasks?company_id=eq.${cid}` + (keepTask ? `&client_key=not.in.(${keepTask})` : ""),
-          { method: "DELETE" });
-        const keepAnn = annRows.map((x: any) => `"${x.client_key}"`).join(",");
-        await db(`announcements?company_id=eq.${cid}` + (keepAnn ? `&client_key=not.in.(${keepAnn})` : ""),
-          { method: "DELETE" });
+        // B3: hapus hanya tugas/pengumuman yang dikenal klien lalu hilang
+        // dari daftarnya. Non-admin hanya boleh menghapus miliknya sendiri;
+        // admin boleh menghapus yang dikenalnya. Tanpa daftar known dari
+        // klien, tidak ada yang dihapus.
+        const goneTask = missingKnown(knownKeys(payload.known?.tasks),
+          taskRows.map((x: any) => x.client_key));
+        if (goneTask.length) {
+          let deletable = goneTask;
+          if (!isAdmin(me)) {
+            const rows = await q("tasks",
+              `company_id=eq.${cid}&client_key=in.(${inList(goneTask)})&select=client_key,created_by`);
+            deletable = rows.filter((r: any) => r.created_by === me.id)
+              .map((r: any) => r.client_key);
+          }
+          if (deletable.length)
+            await db(`tasks?company_id=eq.${cid}&client_key=in.(${inList(deletable)})`,
+              { method: "DELETE" });
+        }
+        const goneAnn = missingKnown(knownKeys(payload.known?.announcements),
+          annRows.map((x: any) => x.client_key));
+        if (goneAnn.length) {
+          let deletable = goneAnn;
+          if (!isAdmin(me)) {
+            const rows = await q("announcements",
+              `company_id=eq.${cid}&client_key=in.(${inList(goneAnn)})&select=client_key,created_by`);
+            deletable = rows.filter((r: any) => r.created_by === me.id)
+              .map((r: any) => r.client_key);
+          }
+          if (deletable.length)
+            await db(`announcements?company_id=eq.${cid}&client_key=in.(${inList(deletable)})`,
+              { method: "DELETE" });
+        }
         if (newAnn.length) {
           const company = (await q("companies", `id=eq.${cid}&select=telegram_group_chat_id`))[0];
           for (const a of newAnn)
@@ -826,6 +914,11 @@ Deno.serve(async (req: Request) => {
         const existing = await aiSecretRow(payload.company_id);
         const apiKey = String(payload.api_key ?? "").trim();
         if (!apiKey && !existing) throw new Error("API_KEY_REQUIRED");
+        // B6: ganti provider/base_url wajib memasukkan ulang kunci, agar
+        // kunci lama tidak diam-diam terkirim ke tujuan baru.
+        if (!apiKey && existing &&
+            (existing.provider !== provider || existing.base_url !== baseUrl))
+          throw new Error("API_KEY_REQUIRED");
         const [row] = await db("company_ai_secrets?on_conflict=company_id", {
           method: "POST",
           headers: { prefer: "resolution=merge-duplicates,return=representation" },
@@ -849,7 +942,11 @@ Deno.serve(async (req: Request) => {
           String(payload.provider ?? existing?.provider ?? ""),
           String(payload.base_url ?? existing?.base_url ?? ""));
         const model = String(payload.model ?? existing?.model ?? "").trim();
-        const apiKey = String(payload.api_key ?? "").trim() ||
+        const suppliedKey = String(payload.api_key ?? "").trim();
+        // B6: kunci tersimpan hanya boleh diuji ke tujuan yang sama persis.
+        if (!suppliedKey && existing && existing.base_url !== baseUrl)
+          throw new Error("API_KEY_REQUIRED");
+        const apiKey = suppliedKey ||
           (existing ? await decryptAiKey(existing.api_key_ciphertext) : "");
         if (!model || !apiKey) throw new Error("AI_NOT_CONFIGURED");
         const reply = await callAiWith({ baseUrl, model, apiKey },
@@ -891,7 +988,7 @@ Deno.serve(async (req: Request) => {
         const me = await requireActive(payload.company_id, tid);
         if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
         const cid = payload.company_id;
-        const clientKey = String(payload.agent_id || `agent-${crypto.randomUUID().slice(0, 8)}`);
+        const clientKey = validClientKey(payload.agent_id || `agent-${crypto.randomUUID().slice(0, 8)}`);
         const agents = await q("employees",
           `company_id=eq.${cid}&is_agent=eq.true&archived_at=is.null&select=client_key`);
         if (!agents.some((a: any) => a.client_key === clientKey) && agents.length >= 2)
@@ -969,7 +1066,7 @@ Deno.serve(async (req: Request) => {
             `company_id=eq.${payload.company_id}&client_key=eq.ai&select=id`);
           [task] = await db("tasks", { method: "POST", body: JSON.stringify({
             company_id: payload.company_id,
-            client_key: String(payload.client_key || `task-${crypto.randomUUID().slice(0, 8)}`),
+            client_key: validClientKey(payload.client_key || `task-${crypto.randomUUID().slice(0, 8)}`),
             division_id: divs[0]?.id ?? null, title,
             assignee_client_key: String(payload.agent_id ?? ""),
             status: "todo", created_by: me.id,
@@ -1166,7 +1263,7 @@ Deno.serve(async (req: Request) => {
           `company_id=eq.${cid}&client_key=eq.operator&select=id`);
         const [task] = await db("tasks", { method: "POST", body: JSON.stringify({
           company_id: cid,
-          client_key: String(payload.client_key || `op-${crypto.randomUUID().slice(0, 8)}`),
+          client_key: validClientKey(payload.client_key || `op-${crypto.randomUUID().slice(0, 8)}`),
           division_id: divs[0]?.id ?? null, title: instruction.slice(0, 200),
           assignee_name: agent?.name ?? "Operator Web",
           assignee_client_key: agent?.client_key ?? "",
@@ -1196,7 +1293,7 @@ Deno.serve(async (req: Request) => {
         msg === "WORKER_SECRET_INVALID" ? 403
       : msg.includes("FREE_LIMIT") || msg.includes("INVITE_") ||
         msg.includes("ATTENDANCE_") || msg === "AI_NOT_CONFIGURED" ? 409
-      : /^(PROVIDER|BASE_URL|DRIVE_URL|MEETING|MODEL|API_KEY|MESSAGE|TITLE|PROMPT|MUSIC|SITE|INSTRUCTION|JOB|AGENT)_/.test(msg) ? 400
+      : /^(PROVIDER|BASE_URL|CLIENT_KEY|DRIVE_URL|MEETING|MODEL|API_KEY|MESSAGE|TITLE|PROMPT|MUSIC|SITE|INSTRUCTION|JOB|AGENT)_/.test(msg) ? 400
       : msg.startsWith("AI_PROVIDER_") ? 502 : 500;
     return json({ error: msg }, status);
   }
