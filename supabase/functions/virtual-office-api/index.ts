@@ -152,6 +152,36 @@ function validateDriveUrl(url: string): string {
     throw new Error("DRIVE_URL_INVALID");
   return u.toString();
 }
+const MEETING_HOSTS: Record<string, string[]> = {
+  whatsapp: ["chat.whatsapp.com", "wa.me", "api.whatsapp.com"],
+  telegram: ["t.me", "telegram.me"],
+};
+// Link rapat bukan secret: diatur HO/admin, dibaca semua anggota aktif.
+// Kosong berarti link dihapus. Domain dibatasi agar tombol perusahaan
+// tidak bisa diarahkan ke situs peniru.
+function validateMeetingUrl(kind: string, value: unknown): string {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  if (raw.length > 2048) throw new Error(`MEETING_${kind.toUpperCase()}_URL_INVALID`);
+  let u: URL;
+  try { u = new URL(raw); } catch {
+    throw new Error(`MEETING_${kind.toUpperCase()}_URL_INVALID`);
+  }
+  const host = u.hostname.toLowerCase();
+  const hostOk = kind === "zoom"
+    ? host === "zoom.us" || host.endsWith(".zoom.us")
+    : (MEETING_HOSTS[kind] ?? []).includes(host);
+  if (u.protocol !== "https:" || u.username || u.password || u.port || !hostOk)
+    throw new Error(`MEETING_${kind.toUpperCase()}_URL_INVALID`);
+  return u.toString();
+}
+function validateMeetingLinks(payload: any) {
+  return {
+    meeting_whatsapp_url: validateMeetingUrl("whatsapp", payload.meeting_whatsapp_url),
+    meeting_telegram_url: validateMeetingUrl("telegram", payload.meeting_telegram_url),
+    meeting_zoom_url: validateMeetingUrl("zoom", payload.meeting_zoom_url),
+  };
+}
 // Enkripsi key perusahaan: AES-GCM, kunci diturunkan dari service role key
 // server (tidak pernah keluar server). Rotasi service key = key AI harus
 // dimasukkan ulang oleh admin.
@@ -396,7 +426,10 @@ async function companyState(company: any, me: any) {
   return {
     company: { id: cid, slug: company.slug, name: company.name, color: company.color,
       timezone: company.timezone, telegram_group_chat_id: company.telegram_group_chat_id,
-      google_drive_url: company.google_drive_url ?? "" },
+      google_drive_url: company.google_drive_url ?? "",
+      meeting_whatsapp_url: company.meeting_whatsapp_url ?? "",
+      meeting_telegram_url: company.meeting_telegram_url ?? "",
+      meeting_zoom_url: company.meeting_zoom_url ?? "" },
     ai: aiStatus(aiRow[0]),
     agent_schedules: schedules,
     music_tracks: tracks,
@@ -678,8 +711,9 @@ Deno.serve(async (req: Request) => {
             { method: "PATCH", body: JSON.stringify({ archived_at: new Date().toISOString() }) });
           const keepDiv = divRows.map((d: any) => `"${d.client_key}"`).join(",");
           if (keepDiv)
-            // Ruang Asisten AI + Operator Web tidak pernah ikut terhapus.
-            await db(`divisions?company_id=eq.${cid}&client_key=neq.ai&client_key=neq.operator&client_key=not.in.(${keepDiv})`,
+            // Ruang Rapat + Asisten AI + Operator Web tidak pernah ikut terhapus,
+            // termasuk bila klien lama belum mengenal ruangan bawaan itu.
+            await db(`divisions?company_id=eq.${cid}&client_key=neq.meeting&client_key=neq.ai&client_key=neq.operator&client_key=not.in.(${keepDiv})`,
               { method: "DELETE" });
         }
         if (isAdmin(me) && s.decor) {
@@ -840,6 +874,16 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({ google_drive_url: url }) });
         await log(payload.company_id, me.id, "drive_link_saved");
         return json({ ok: true, google_drive_url: url });
+      }
+
+      case "save_meeting_links": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const links = validateMeetingLinks(payload);
+        await db(`companies?id=eq.${payload.company_id}`, { method: "PATCH",
+          body: JSON.stringify(links) });
+        await log(payload.company_id, me.id, "meeting_links_saved");
+        return json({ ok: true, ...links });
       }
 
       /* ----- Tahap 3: agent (maks 2, ditegakkan juga trigger SQL) ----- */
@@ -1152,7 +1196,7 @@ Deno.serve(async (req: Request) => {
         msg === "WORKER_SECRET_INVALID" ? 403
       : msg.includes("FREE_LIMIT") || msg.includes("INVITE_") ||
         msg.includes("ATTENDANCE_") || msg === "AI_NOT_CONFIGURED" ? 409
-      : /^(PROVIDER|BASE_URL|DRIVE_URL|MODEL|API_KEY|MESSAGE|TITLE|PROMPT|MUSIC|SITE|INSTRUCTION|JOB|AGENT)_/.test(msg) ? 400
+      : /^(PROVIDER|BASE_URL|DRIVE_URL|MEETING|MODEL|API_KEY|MESSAGE|TITLE|PROMPT|MUSIC|SITE|INSTRUCTION|JOB|AGENT)_/.test(msg) ? 400
       : msg.startsWith("AI_PROVIDER_") ? 502 : 500;
     return json({ error: msg }, status);
   }
