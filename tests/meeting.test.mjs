@@ -64,7 +64,7 @@ const fn = readFileSync(new URL(
   '../supabase/functions/virtual-office-api/index.ts', import.meta.url), 'utf8');
 for (const needle of ['save_meeting_links', 'meeting_whatsapp_url',
   'meeting_telegram_url', 'meeting_zoom_url', 'validateMeetingLinks',
-  'client_key=neq.meeting'])
+  '!["meeting", "ai", "operator"].includes(k)'])
   assert.ok(fn.includes(needle), 'Edge Function memuat: ' + needle);
 assert.match(fn, /case "save_meeting_links": \{[\s\S]*?if \(!isAdmin\(me\)\) throw new Error\("ADMIN_ONLY"\)/);
 const sql = readFileSync(new URL(
