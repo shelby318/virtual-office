@@ -25,6 +25,10 @@
   .head-text h1{margin:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .head-text p{margin:1px 0 0;font-size:12px;color:var(--muted)}
   .head-btns{display:flex;gap:8px}
+  .head-attendance{display:flex;align-items:center;gap:10px}
+  #dash-clock-btn{white-space:nowrap;font-weight:700;padding:10px 16px;border-radius:999px;box-shadow:var(--shadow)}
+  #dash-clock-btn:disabled{opacity:.55;cursor:not-allowed}
+  #dash-attendance{font-size:11.5px;color:var(--muted);line-height:1.35;max-width:190px}
   button{font:inherit;cursor:pointer;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:10px;padding:8px 12px;font-size:14px}
   button:hover{border-color:var(--accent)}
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
@@ -106,8 +110,10 @@
     #stage-wrap{position:relative;top:0;min-height:0;height:47dvh}
     aside{min-height:0}
     .tab-page{overflow:visible}
-    header{padding:8px 12px}
+    header{padding:8px 12px;flex-wrap:wrap}
     .head-text h1{font-size:16px}
+    .head-attendance{order:3;width:100%;justify-content:space-between}
+    #dash-attendance{max-width:none;text-align:right}
   }
 </style>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -124,6 +130,10 @@
   <div class="head-text">
     <h1 id="company-name">Virtual Office</h1>
     <p id="company-sub">Kantor virtual perusahaan</p>
+  </div>
+  <div class="head-attendance hidden" id="dash-attendance-wrap">
+    <button class="primary" id="dash-clock-btn" type="button">🕐 Absen Masuk</button>
+    <span id="dash-attendance"></span>
   </div>
   <div class="head-btns">
     <button id="btn-lang" title="Language">EN</button>
@@ -2171,7 +2181,40 @@ function applyServerData(data){
     save();renderAll();buildOffice();
   }finally{applyingServer=false;}
 }
+let clockBusy=false;
+function attendanceText(){
+  const a=serverAttendance;
+  return a?
+    ('Absensi hari ini: masuk '+(a.clock_in_at?new Date(a.clock_in_at).toLocaleTimeString():'-')+
+     ' • pulang '+(a.clock_out_at?new Date(a.clock_out_at).toLocaleTimeString():'-')):'Belum absen hari ini.';
+}
+function renderDashboardAttendance(){
+  const wrap=$('dash-attendance-wrap');if(!wrap)return;
+  // Tombol dashboard hanya saat mode server terhubung perusahaan;
+  // demo lokal tidak menampilkan tombol absen yang tidak bekerja.
+  const connected=!!(serverMode&&serverCompany&&serverMe);
+  wrap.classList.toggle('hidden',!connected);
+  const a=serverAttendance;
+  const complete=!!(a&&a.clock_in_at&&a.clock_out_at);
+  const label=complete?'✓ Absensi Selesai':(a&&a.clock_in_at?'🕐 Absen Pulang':'🕐 Absen Masuk');
+  const dash=$('dash-clock-btn');
+  dash.textContent=clockBusy?'⏳ Mencatat…':label;
+  dash.disabled=clockBusy||complete;
+  $('dash-attendance').textContent=connected?attendanceText():'';
+  const srv=$('srv-clock-btn');
+  if(srv){srv.textContent=clockBusy?'⏳ Mencatat…':'🕐 Absen Masuk/Pulang';srv.disabled=clockBusy||complete;}
+}
+async function doClock(){
+  if(clockBusy||!serverMode||!serverCompany||!serverMe)return;
+  clockBusy=true;renderDashboardAttendance();
+  try{const d=await api('clock',{company_id:serverCompany.id});
+    serverAttendance=d.attendance;
+    toast(d.attendance.action==='clock_in'?'Absen masuk tercatat':'Absen pulang tercatat');}
+  catch(e){toast(e.message.includes('ALREADY')?'Absensi hari ini sudah lengkap':'Gagal: '+e.message);}
+  finally{clockBusy=false;renderServerPanel();}
+}
 function renderServerPanel(){
+  renderDashboardAttendance();
   const panel=$('server-panel');if(!panel)return;
   const configured=!!VO_CONFIG.supabaseFunctionUrl;
   panel.classList.toggle('hidden',!configured);
@@ -2180,10 +2223,7 @@ function renderServerPanel(){
   if(serverCompany&&serverMe){
     st.textContent='Terhubung: '+serverCompany.name+' ('+serverCompany.slug+') • peran '+serverMe.role;
     $('server-create').classList.add('hidden');$('server-company').classList.remove('hidden');
-    const a=serverAttendance;
-    $('srv-attendance').textContent=a?
-      ('Absensi hari ini: masuk '+(a.clock_in_at?new Date(a.clock_in_at).toLocaleTimeString():'-')+
-       ' • pulang '+(a.clock_out_at?new Date(a.clock_out_at).toLocaleTimeString():'-')):'Belum absen hari ini.';
+    $('srv-attendance').textContent=attendanceText();
     const pending=serverMembers.filter(m=>m.status==='pending');
     const isAdmin=serverMe.role==='ho'||serverMe.role==='admin';
     $('srv-pending').innerHTML=(isAdmin&&pending.length)?
@@ -2314,12 +2354,8 @@ $('gate-create-btn').onclick=()=>createCompanyFrom($('gate-company-name').value)
 $('srv-join-btn').onclick=()=>serverBootstrap({invite_code:$('srv-invite-code').value.trim()});
 $('gate-join-btn').onclick=()=>serverBootstrap({invite_code:$('gate-invite-code').value.trim()});
 $('gate-retry-btn').onclick=()=>serverBootstrap();
-$('srv-clock-btn').onclick=async()=>{
-  try{const d=await api('clock',{company_id:serverCompany.id});
-    serverAttendance=d.attendance;renderServerPanel();
-    toast(d.attendance.action==='clock_in'?'Absen masuk tercatat':'Absen pulang tercatat');}
-  catch(e){toast(e.message.includes('ALREADY')?'Absensi hari ini sudah lengkap':'Gagal: '+e.message);}
-};
+$('srv-clock-btn').onclick=doClock;
+$('dash-clock-btn').onclick=doClock;
 $('srv-invite-btn').onclick=async()=>{
   try{const d=await api('create_invite',{company_id:serverCompany.id});
     const link=VO_CONFIG.telegramBotUsername?
@@ -2349,9 +2385,11 @@ renderAll(); buildOffice(); resize(); animate();
 serverBootstrap();
 window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},
   openDetail,showTab,renderAi,renderMeeting,renderStage4,sanitizeForClient,canManageStage4,validateMeetingUrl,normalizeMeetingLinks,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},get webglOk(){return webglOk;},get knownServerIds(){return knownServerIds;},esc,
+  doClock,renderDashboardAttendance,get clockBusy(){return clockBusy;},
   setServerRoleForTest(role){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
     serverMe={role,status:'active'};renderAll();},
-  clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;renderAll();}};
+  setAttendanceForTest(a){serverAttendance=a;renderServerPanel();},
+  clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;serverAttendance=null;renderAll();}};
 </script>
 </body>
 </html>
