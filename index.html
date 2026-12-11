@@ -74,6 +74,11 @@
   .msg{max-width:88%;padding:8px 11px;border-radius:14px;background:var(--accent-soft);font-size:14px;align-self:flex-start}
   .msg .who{font-size:11.5px;font-weight:700;color:var(--accent)}
   body.dark .msg .who{color:#93c5fd}
+  .msg .when{font-size:11px;color:var(--muted);margin-left:6px;font-weight:400}
+  .att-table{width:100%;border-collapse:collapse;font-size:13.5px}
+  .att-table th,.att-table td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--border)}
+  .att-table th{color:var(--muted);font-size:12px}
+  .att-date{font-weight:700;margin:14px 0 4px}
   .swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
   .swatch{width:34px;height:34px;border-radius:50%;border:3px solid transparent;padding:0}
   .swatch.sel{border-color:var(--text)}
@@ -156,6 +161,7 @@
       <button data-tab="tugas" data-i18n="tabTask">Tugas</button>
       <button data-tab="pengumuman" data-i18n="tabAnn">Pengumuman</button>
       <button data-tab="chat" data-i18n="tabChat">Chat</button>
+      <button data-tab="absensi">🕐 Absensi</button>
       <button data-tab="ai">🤖 Asisten AI</button>
       <button data-tab="operator" data-i18n="tabOperator">🖥️ Operator Web</button>
       <button data-tab="musik" data-i18n="tabMusic">🎵 Musik &amp; Dekor</button>
@@ -279,6 +285,21 @@
         <div class="row"><input id="chat-text" class="grow" required maxlength="160" placeholder="Tulis pesan…">
         <button class="primary" type="submit" data-i18n="send">Kirim</button></div>
       </form>
+    </div>
+
+    <!-- ABSENSI -->
+    <div class="tab-page" id="page-absensi">
+      <h2>🕐 Catatan Absensi Karyawan</h2>
+      <p class="muted" id="att-note">Catatan masuk dan pulang semua karyawan perusahaan.</p>
+      <div class="row">
+        <select id="att-days" class="grow" aria-label="Rentang catatan absensi">
+          <option value="7">7 hari terakhir</option>
+          <option value="30" selected>30 hari terakhir</option>
+          <option value="92">3 bulan terakhir</option>
+        </select>
+        <button class="primary" id="att-refresh" type="button">Muat Ulang</button>
+      </div>
+      <div id="att-list" style="margin-top:10px"></div>
     </div>
 
     <!-- ASISTEN AI -->
@@ -1462,10 +1483,58 @@ function renderAnn(){
     <div class="row" style="margin-top:6px"><span class="muted grow">${new Date(a.at).toLocaleString({id:'id-ID',en:'en-US',su:'su-ID',jv:'jv-ID'}[S.lang]||'id-ID')}</span>
     <button class="small danger" data-ann-del="${esc(a.id)}">${t('del')}</button></div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
 }
+function fmtWhen(at){
+  if(!at)return '';
+  const d=new Date(at),now=new Date();
+  const sameDay=d.toDateString()===now.toDateString();
+  return sameDay?d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})
+    :d.toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+}
 function renderChat(){
-  $('chat-log').innerHTML=S.chat.slice(-30).map(m=>`
-    <div class="msg"><div class="who">${esc(m.from)}</div>${esc(m.text)}</div>`).join('');
+  $('chat-log').innerHTML=S.chat.slice(-100).map(m=>`
+    <div class="msg"><div class="who">${esc(m.from)}<span class="when">${esc(fmtWhen(m.at))}</span></div>${esc(m.text)}</div>`).join('')
+    ||'<p class="muted">Belum ada pesan. Riwayat chat tersimpan di server perusahaan.</p>';
   const log=$('chat-log'); log.scrollTop=log.scrollHeight;
+}
+/* Catatan absensi semua karyawan (server) */
+let attendanceRecords=null,attendanceLoading=false;
+function fmtClock(iso){
+  return iso?new Date(iso).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
+}
+function renderAttendanceRecords(){
+  const box=$('att-list');if(!box)return;
+  if(!(serverMode&&serverCompany)){
+    $('att-note').textContent='Catatan absensi tampil saat terhubung ke perusahaan lewat bot Telegram. Mode demo lokal tidak punya catatan absensi server.';
+    box.innerHTML='';return;
+  }
+  $('att-note').textContent='Catatan masuk dan pulang semua karyawan perusahaan (jam menurut perangkat saat tombol absen ditekan).';
+  if(attendanceLoading){box.innerHTML='<p class="muted">Memuat catatan absensi…</p>';return;}
+  if(!attendanceRecords){box.innerHTML='<p class="muted">Tekan Muat Ulang untuk mengambil catatan absensi.</p>';return;}
+  if(!attendanceRecords.length){box.innerHTML='<p class="muted">Belum ada catatan absensi pada rentang ini.</p>';return;}
+  const byDate={};
+  attendanceRecords.forEach(r=>{(byDate[r.work_date]=byDate[r.work_date]||[]).push(r);});
+  box.innerHTML=Object.keys(byDate).sort().reverse().map(date=>{
+    const label=new Date(date+'T00:00:00').toLocaleDateString('id-ID',
+      {weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    const rows=byDate[date].map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(fmtClock(r.clock_in_at))}</td><td>${esc(fmtClock(r.clock_out_at))}</td><td>${r.clock_in_at&&r.clock_out_at?'Lengkap':(r.clock_in_at?'Belum pulang':'—')}</td></tr>`).join('');
+    return `<div class="att-date">${esc(label)}</div><table class="att-table"><thead><tr><th>Nama</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }).join('');
+}
+async function loadAttendanceRecords(){
+  if(!(serverMode&&serverCompany)){renderAttendanceRecords();return;}
+  attendanceLoading=true;renderAttendanceRecords();
+  try{
+    const d=await api('list_attendance',{company_id:serverCompany.id,days:Number($('att-days').value)||30});
+    attendanceRecords=d.records||[];
+  }catch(e){attendanceRecords=null;toast('Gagal memuat absensi: '+e.message);}
+  finally{attendanceLoading=false;renderAttendanceRecords();}
+}
+async function loadChatHistory(){
+  if(!(serverMode&&serverCompany))return;
+  try{
+    const d=await api('list_chat',{company_id:serverCompany.id});
+    if(Array.isArray(d.chat_messages)){S.chat=d.chat_messages;save();renderChat();}
+  }catch(e){/* riwayat lama tetap tampil; jangan kosongkan chat */}
 }
 const PRESETS=['#2563eb','#0ea5e9','#16a34a','#f59e0b','#ec4899','#8b5cf6','#ef4444','#0f766e'];
 function renderSettings(){
@@ -1477,7 +1546,7 @@ function renderSettings(){
   $('set-quality').value=S.quality; $('set-lang').value=S.lang;
   $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${esc(c)}" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('');
 }
-function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderMeeting();renderTasks();renderAnn();renderChat();renderAi();renderStage4();renderSettings();}
+function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderMeeting();renderTasks();renderAnn();renderChat();renderAttendanceRecords();renderAi();renderStage4();renderSettings();}
 function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
 
 /* detail sheet */
@@ -1521,7 +1590,8 @@ $('detail').addEventListener('click',e=>{
 function showTab(name){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
   document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));
-  if(name==='chat')renderChat();
+  if(name==='chat'){renderChat();loadChatHistory();}
+  if(name==='absensi')loadAttendanceRecords();
 }
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab);});
 
@@ -1632,14 +1702,24 @@ $('ann-form').addEventListener('submit',ev=>{
 });
 
 /* chat + bubble + walk to mentioned */
-$('chat-form').addEventListener('submit',ev=>{
+$('chat-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
-  const sender=empById($('chat-sender').value); const text=$('chat-text').value.trim();
+  // Mode server: pengirim adalah akun Telegram sendiri (tidak bisa menyamar
+  // sebagai karyawan lain); demo lokal bebas memilih pengirim.
+  const mine=(serverMode&&serverMe)?empById('emp-'+serverMe.member_id):null;
+  const sender=mine||empById($('chat-sender').value); const text=$('chat-text').value.trim();
   if(!sender||!text)return;
   let mentionId=$('chat-mention').value;
   if(!mentionId){const m=text.match(/@([\w]+)/); if(m){const f=S.employees.find(x=>x.name.split(/\s+/)[0].toLowerCase()===m[1].toLowerCase()); if(f)mentionId=f.id;}}
-  S.chat.push({id:uid(),from:sender.name,text,at:Date.now()});
+  const localMsg={id:uid(),from:sender.name,text,at:Date.now()};
+  S.chat.push(localMsg);
   $('chat-text').value=''; save(); renderChat();
+  if(serverMode&&serverCompany){
+    api('send_chat',{company_id:serverCompany.id,text,
+      sender_client_key:sender.id,mention_client_key:mentionId||''})
+      .then(d=>{if(d.message){Object.assign(localMsg,d.message);save();renderChat();}})
+      .catch(()=>toast('Pesan tampil lokal, gagal tersimpan ke server'));
+  }
   const a=actors.get(sender.id);
   if(a){
     if(a.bubble)a.group.remove(a.bubble);
@@ -2166,7 +2246,8 @@ function applyServerData(data){
     serverJobs=data.operator_jobs||[];
     serverWorkerConnected=!!data.worker_connected;
     serverWorkerName=data.worker_name||'';
-    const keep={lang:S.lang,dark:S.dark,quality:S.quality,guided:true,chat:S.chat,
+    const keep={lang:S.lang,dark:S.dark,quality:S.quality,guided:true,
+      chat:Array.isArray(data.chat_messages)?data.chat_messages:S.chat,
       agentChat:S.agentChat,agentSchedules:S.agentSchedules,
       musicTracks:S.musicTracks,operatorSites:S.operatorSites,
       operatorJobs:S.operatorJobs,
@@ -2354,6 +2435,8 @@ $('gate-create-btn').onclick=()=>createCompanyFrom($('gate-company-name').value)
 $('srv-join-btn').onclick=()=>serverBootstrap({invite_code:$('srv-invite-code').value.trim()});
 $('gate-join-btn').onclick=()=>serverBootstrap({invite_code:$('gate-invite-code').value.trim()});
 $('gate-retry-btn').onclick=()=>serverBootstrap();
+$('att-refresh').onclick=loadAttendanceRecords;
+$('att-days').addEventListener('change',loadAttendanceRecords);
 $('srv-clock-btn').onclick=doClock;
 $('dash-clock-btn').onclick=doClock;
 $('srv-invite-btn').onclick=async()=>{
@@ -2389,7 +2472,10 @@ window.__vo={get state(){return S;},get actors(){return actors;},get camera(){re
   setServerRoleForTest(role){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
     serverMe={role,status:'active'};renderAll();},
   setAttendanceForTest(a){serverAttendance=a;renderServerPanel();},
-  clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;serverAttendance=null;renderAll();}};
+  renderAttendanceRecords,loadAttendanceRecords,loadChatHistory,
+  setAttendanceRecordsForTest(r){attendanceRecords=r;renderAttendanceRecords();},
+  get attendanceRecords(){return attendanceRecords;},
+  clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;serverAttendance=null;attendanceRecords=null;renderAll();}};
 </script>
 </body>
 </html>
