@@ -514,7 +514,9 @@ async function companyState(company: any, me: any) {
     worker_connected: !!workerSeen &&
       Date.now() - Date.parse(workerSeen) < 2 * 60 * 1000,
     worker_name: workerStatus[0]?.worker_name ?? "",
-    me: { member_id: me.id, role: me.role, status: me.status, telegram_id: me.telegram_id },
+    me: { member_id: me.id, role: me.role, status: me.status, telegram_id: me.telegram_id,
+      employee_client_key: emps.find((e: any) => e.member_id === me.id)?.client_key ?? "",
+      employee_name: emps.find((e: any) => e.member_id === me.id)?.name ?? "" },
     members,
     attendance_today: attendance[0] ?? null,
     chat_messages: [...chatRows].reverse().map((m: any) => ({
@@ -533,6 +535,8 @@ async function companyState(company: any, me: any) {
         color: e.avatar_color, status: e.presence_status,
         task: e.current_task, wa: e.whatsapp, tg: e.telegram_username, email: e.email,
         is_agent: e.is_agent, agent_kind: e.agent_kind ?? "assistant", instructions: e.agent_instructions ?? "",
+        accessory: e.accessory ?? "none", bound: !!e.member_id,
+        member_id: e.member_id ?? "",
       })),
       tasks: tasks.map((t: any) => ({
         id: t.client_key, title: t.title,
@@ -620,16 +624,17 @@ Deno.serve(async (req: Request) => {
           (startParam.startsWith("invite_") ? startParam.slice(7) : ""));
         if (inviteCode) {
           const codeHash = await sha256Hex(inviteCode);
-          const inv = (await q("invites", `code_hash=eq.${codeHash}&select=company_id`))[0];
+          const inv = (await q("invites", `code_hash=eq.${codeHash}&select=company_id,employee_id`))[0];
           if (inv) {
-            const existing = await membership(inv.company_id, tid);
-            // Anggota active/pending: undangan sudah pernah diterima;
-            // Coba Lagi tidak boleh memakai ulang kode yang sama (B5).
-            if (!existing || existing.status === "archived") {
-              const accepted = await rpc("vo_accept_invite", {
-                p_code_hash: codeHash, p_telegram_id: tid,
-                p_username: user.username ?? null, p_display_name: displayName(user),
-              });
+            // Revisi 5: link undangan per karyawan langsung mengikat akun
+            // ke avatar karyawan dan aktif tanpa input kode/persetujuan.
+            // RPC idempoten untuk orang yang sama (B5), jadi aman dipanggil
+            // juga saat Coba Lagi; undangan umum lama tetap pending.
+            const accepted = await rpc("vo_accept_invite", {
+              p_code_hash: codeHash, p_telegram_id: tid,
+              p_username: user.username ?? null, p_display_name: displayName(user),
+            });
+            if (accepted.status === "pending") {
               const admins = await q("members",
                 `company_id=eq.${accepted.company_id}&status=eq.active&role=in.(ho,admin)&select=telegram_id`);
               for (const a of admins)
@@ -672,19 +677,36 @@ Deno.serve(async (req: Request) => {
       case "create_invite": {
         const me = await requireActive(payload.company_id, tid);
         if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        // Revisi 4: undangan per karyawan. Data karyawan dibuat dulu,
+        // lalu link digenerate untuk karyawan itu saja.
+        let employeeId: string | null = null;
+        let employeeName = "";
+        if (payload.employee_client_key) {
+          const key = validClientKey(payload.employee_client_key);
+          const emp = (await q("employees",
+            `company_id=eq.${payload.company_id}&client_key=eq.${encodeURIComponent(key)}&archived_at=is.null&select=id,name,is_agent,member_id`))[0];
+          if (!emp || emp.is_agent) throw new Error("EMPLOYEE_NOT_FOUND");
+          if (emp.member_id) throw new Error("EMPLOYEE_ALREADY_BOUND");
+          employeeId = emp.id; employeeName = emp.name;
+          // Link lama yang belum terpakai untuk karyawan ini dicabut,
+          // supaya hanya satu link aktif per karyawan.
+          await db(`invites?company_id=eq.${payload.company_id}&employee_id=eq.${emp.id}&used_at=is.null&revoked_at=is.null`,
+            { method: "PATCH", body: JSON.stringify({ revoked_at: new Date().toISOString() }) });
+        }
         const code = crypto.randomUUID().replace(/-/g, "") +
           crypto.randomUUID().replace(/-/g, "").slice(0, 8);
         const [invite] = await db("invites", {
           method: "POST",
           body: JSON.stringify({
             company_id: payload.company_id, code_hash: await sha256Hex(code),
-            created_by: me.id,
+            created_by: me.id, employee_id: employeeId,
             expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
           }),
         });
         await log(payload.company_id, me.id, "invite_created");
         // Kode mentah hanya dikembalikan sekali ini; database menyimpan hash-nya.
-        return json({ ok: true, invite_code: code, expires_at: invite.expires_at });
+        return json({ ok: true, invite_code: code, expires_at: invite.expires_at,
+          employee_name: employeeName });
       }
 
       case "approve_member": {
@@ -749,8 +771,11 @@ Deno.serve(async (req: Request) => {
           q("attendance", `company_id=eq.${cid}&work_date=gte.${since}&order=work_date.desc,clock_in_at.asc&limit=1000&select=member_id,work_date,clock_in_at,clock_out_at`),
           q("members", `company_id=eq.${cid}&select=id,display_name,telegram_username,role,status`),
         ]);
+        const boundEmps = await q("employees",
+          `company_id=eq.${cid}&member_id=not.is.null&select=member_id,name`);
+        const empName = new Map(boundEmps.map((e: any) => [e.member_id, e.name]));
         const nameOf = new Map(mems.map((m: any) => [m.id,
-          m.display_name || m.telegram_username || "Karyawan"]));
+          empName.get(m.id) || m.display_name || m.telegram_username || "Karyawan"]));
         return json({ ok: true, days, records: rows.map((r: any) => ({
           name: nameOf.get(r.member_id) ?? "Karyawan",
           work_date: r.work_date, clock_in_at: r.clock_in_at,
@@ -777,10 +802,14 @@ Deno.serve(async (req: Request) => {
         const me = await requireActive(payload.company_id, tid);
         const body = String(payload.text ?? "").trim().slice(0, 500);
         if (!body) throw new Error("CHAT_TEXT_REQUIRED");
-        const senderKey = validClientKeyOrEmpty(payload.sender_client_key);
+        // Revisi 6: identitas chat dari avatar yang terikat ke akun ini,
+        // bukan pilihan klien. Tanpa ikatan, kunci pengirim dikosongkan.
+        const boundEmp = (await q("employees",
+          `company_id=eq.${payload.company_id}&member_id=eq.${me.id}&archived_at=is.null&select=client_key,name`))[0];
+        const senderKey = boundEmp?.client_key ?? "";
         const mentionKey = validClientKeyOrEmpty(payload.mention_client_key);
         // Kunci avatar harus karyawan perusahaan ini; selain itu dikosongkan.
-        const keys = [senderKey, mentionKey].filter(Boolean);
+        const keys = [mentionKey].filter(Boolean);
         let validKeys = new Set<string>();
         if (keys.length) {
           const emps = await q("employees",
@@ -791,8 +820,8 @@ Deno.serve(async (req: Request) => {
           method: "POST",
           body: JSON.stringify({
             company_id: payload.company_id, member_id: me.id,
-            sender_name: (me.display_name || me.telegram_username || "Karyawan").slice(0, 80),
-            sender_client_key: validKeys.has(senderKey) ? senderKey : "",
+            sender_name: (boundEmp?.name || me.display_name || me.telegram_username || "Karyawan").slice(0, 80),
+            sender_client_key: senderKey,
             mention_client_key: validKeys.has(mentionKey) ? mentionKey : "",
             body,
           }),
@@ -803,6 +832,33 @@ Deno.serve(async (req: Request) => {
           mention_client_key: msg.mention_client_key,
           at: Date.parse(msg.created_at),
         } });
+      }
+
+      // Revisi 8: karyawan mengedit avatar/data/aksesorisnya sendiri.
+      // Hanya baris karyawan yang terikat ke akun ini yang boleh diubah.
+      case "update_my_employee": {
+        const me = await requireActive(payload.company_id, tid);
+        const emp = (await q("employees",
+          `company_id=eq.${payload.company_id}&member_id=eq.${me.id}&archived_at=is.null&select=id,client_key`))[0];
+        if (!emp) throw new Error("EMPLOYEE_NOT_BOUND");
+        const d = payload.employee ?? {};
+        const patch: Record<string, unknown> = {};
+        if (d.name) patch.name = String(d.name).slice(0, 80);
+        if (d.role !== undefined) patch.role_title = String(d.role).slice(0, 80);
+        if (["manusia","anak","pet","monster"].includes(d.theme)) patch.avatar_theme = d.theme;
+        if (d.gender) patch.gender = d.gender === "perempuan" ? "perempuan" : "laki";
+        if (/^#[0-9a-f]{6}$/i.test(d.color ?? "")) patch.avatar_color = d.color;
+        if (["online","sibuk","istirahat","offline"].includes(d.status)) patch.presence_status = d.status;
+        if (d.task !== undefined) patch.current_task = String(d.task).slice(0, 200);
+        if (d.wa !== undefined) patch.whatsapp = String(d.wa).slice(0, 30);
+        if (d.tg !== undefined) patch.telegram_username = String(d.tg).replace(/^@/, "").slice(0, 40);
+        if (d.email !== undefined) patch.email = String(d.email).slice(0, 120);
+        if (["none","topi","kacamata","headphone","mahkota","pita","bintang"].includes(d.accessory))
+          patch.accessory = d.accessory;
+        if (!Object.keys(patch).length) throw new Error("NOTHING_TO_UPDATE");
+        await db(`employees?id=eq.${emp.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+        await log(payload.company_id, me.id, "my_employee_updated");
+        return json({ ok: true, employee_client_key: emp.client_key });
       }
 
       // Sinkronisasi state frontend. Divisi/karyawan/perusahaan: admin saja.
@@ -847,6 +903,7 @@ Deno.serve(async (req: Request) => {
             telegram_username: String(e.tg ?? "").replace(/^@/, ""),
             email: String(e.email ?? ""), is_agent: !!e.is_agent,
             agent_kind: e.agent_kind === "operator" ? "operator" : "assistant",
+            accessory: ["none","topi","kacamata","headphone","mahkota","pita","bintang"].includes(e.accessory) ? e.accessory : "none",
             archived_at: null,
           }));
           if (empRows.length)
