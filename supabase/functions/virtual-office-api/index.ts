@@ -458,6 +458,23 @@ async function workerHeartbeat(companyId: string, workerName: string) {
 // State perusahaan dalam bentuk yang dipakai frontend Tahap 1.
 async function companyState(company: any, me: any) {
   const cid = company.id;
+  // attendance_today harus benar-benar hari ini menurut zona waktu
+  // perusahaan (sama seperti vo_clock), bukan catatan terakhir.
+  // Tanpa filter ini, absensi kemarin yang sudah lengkap membuat
+  // tombol Absen Masuk di dashboard tampil "selesai" dan terkunci
+  // keesokan harinya.
+  let workDate: string;
+  try {
+    workDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: company.timezone || "Asia/Jakarta",
+      year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
+  } catch {
+    workDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
+  }
   const [divs, emps, tasks, anns, members, attendance, aiRow, schedules,
     decorRows, sites, jobs, workerStatus, tracks] = await Promise.all([
     q("divisions", `company_id=eq.${cid}&order=sort.asc&select=*`),
@@ -465,7 +482,7 @@ async function companyState(company: any, me: any) {
     q("tasks", `company_id=eq.${cid}&order=created_at.desc&select=*`),
     q("announcements", `company_id=eq.${cid}&order=created_at.asc&select=*`),
     q("members", `company_id=eq.${cid}&order=created_at.asc&select=id,telegram_id,telegram_username,display_name,role,status`),
-    q("attendance", `company_id=eq.${cid}&member_id=eq.${me.id}&order=work_date.desc&limit=1&select=*`),
+    q("attendance", `company_id=eq.${cid}&member_id=eq.${me.id}&work_date=eq.${workDate}&limit=1&select=*`),
     // Hanya provider+model untuk status; key/ciphertext tidak pernah keluar.
     q("company_ai_secrets", `company_id=eq.${cid}&select=provider,model`),
     q("agent_schedules", `company_id=eq.${cid}&order=created_at.asc&select=id,agent_client_key,title,prompt,frequency,interval_hours,daily_time,enabled,next_run_at,last_run_at,last_status`),
