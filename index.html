@@ -535,6 +535,11 @@ const VO_CONFIG={supabaseFunctionUrl:'https://zmtnggwlcegnxfpqpsua.supabase.co/f
 let serverMode=false,serverCompany=null,serverMe=null,serverMembers=[],serverAttendance=null,applyingServer=false,syncTimer=null;
 let serverState='checking',serverStatusText='Menghubungkan ke server…',telegramInitData='',inTelegramContext=false;
 let serverAi={configured:false,provider:'',model:''},serverSchedules=[];
+// B3: id record yang pernah diterima dari server. Server hanya menghapus
+// record dikenal yang hilang dari daftar klien, bukan record orang lain.
+// B5: kode undangan dari start_param hanya dikirim sekali.
+let knownServerIds={divisions:[],employees:[],tasks:[],announcements:[]};
+let inviteStartConsumed=false;
 let serverMusic=[],serverSites=[],serverJobs=[],serverWorkerConnected=false,serverWorkerName='';
 const uid=()=>Math.random().toString(36).slice(2,9);
 function defaultState(){return {
@@ -644,13 +649,27 @@ function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('sho
 
 /* ---------- Scene 3D ---------- */
 const wrap=$('stage-wrap'), stage=$('stage');
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-stage.appendChild(renderer.domElement);
+// B7: WebGL bisa gagal di HP lama/WebView. Jangan matikan seluruh aplikasi:
+// tampilkan pesan dan biarkan tab karyawan/tugas/pengumuman/absensi jalan.
+let renderer=null, webglOk=true;
+try{
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  if(!renderer.getContext())throw new Error('WebGL context kosong');
+  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  stage.appendChild(renderer.domElement);
+}catch(e){
+  webglOk=false; renderer=null;
+  stage.innerHTML='<div style="padding:28px 20px;text-align:center;line-height:1.6">'
+    +'<div style="font-size:34px">🖥️</div>'
+    +'<b>Tampilan 3D tidak tersedia di perangkat ini.</b><br>'
+    +'Kantor tetap bisa dipakai lewat tab Karyawan, Ruang Rapat, Tugas, '
+    +'Pengumuman, Chat, dan Pengaturan di bawah/samping.</div>';
+}
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(46,1,.1,200);
 camera.position.set(0,15,21);
-const controls=new OrbitControls(camera,renderer.domElement);
+const controls=webglOk?new OrbitControls(camera,renderer.domElement)
+  :{target:new THREE.Vector3(0,1.2,0),update(){},addEventListener(){}};
 controls.target.set(0,1.2,0); controls.enableDamping=true; controls.dampingFactor=.08;
 controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=110;
 let userMovedCam=false; controls.addEventListener("start",()=>userMovedCam=true);
@@ -892,6 +911,7 @@ function buildBoard(accent){
 
 let office=null, actors=new Map(); // empId -> actor
 function buildOffice(){
+  if(!webglOk)return;
   if(office){scene.remove(office); office.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
   actors=new Map();
   office=new THREE.Group(); scene.add(office);
@@ -1107,12 +1127,14 @@ function buildOffice(){
   applyQuality();
 }
 function applyQuality(){
+  if(!webglOk)return;
   const high=S.quality!=='ringan';
   renderer.setPixelRatio(high?Math.min(devicePixelRatio,2):1);
   sun.castShadow=high;
   resize();
 }
 function resize(){
+  if(!webglOk)return;
   const w=wrap.clientWidth||800,h=wrap.clientHeight||500;
   renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); fitCamera();
 }
@@ -1121,6 +1143,7 @@ new ResizeObserver(resize).observe(wrap);
 /* animation */
 const clock=new THREE.Clock();
 function animate(){
+  if(!webglOk)return;
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
   actors.forEach(a=>{
@@ -1180,17 +1203,17 @@ function animate(){
 const ray=new THREE.Raycaster(), ptr=new THREE.Vector2();
 const activePointers=new Set();
 let tapStart=null, tapCancelled=false;
-renderer.domElement.addEventListener('pointerdown',e=>{
+if(webglOk)renderer.domElement.addEventListener('pointerdown',e=>{
   activePointers.add(e.pointerId);
   if(activePointers.size>1){tapCancelled=true;tapStart=null;return;}
   tapCancelled=false;
   tapStart={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),type:e.pointerType};
 });
-renderer.domElement.addEventListener('pointercancel',e=>{
+if(webglOk)renderer.domElement.addEventListener('pointercancel',e=>{
   activePointers.delete(e.pointerId);
   if(tapStart&&tapStart.id===e.pointerId)tapStart=null;
 });
-renderer.domElement.addEventListener('pointerup',e=>{
+if(webglOk)renderer.domElement.addEventListener('pointerup',e=>{
   activePointers.delete(e.pointerId);
   if(tapCancelled||!tapStart||tapStart.id!==e.pointerId){tapStart=null;return;}
   const start=tapStart; tapStart=null;
@@ -1269,8 +1292,8 @@ function renderEmployees(){
     const n=S.employees.filter(e=>e.div===d.id).length;
     return `<div class="card"><div class="row"><span class="dot" style="background:${esc(d.color)}"></span>
       <span class="title grow">${esc(d.name)}</span><span class="muted">${n}</span>
-      <button class="small" data-div-edit="${d.id}">${t('edit')}</button>
-      ${['meeting','ai','operator'].includes(d.id)?'':`<button class="small danger" data-div-del="${d.id}">${t('del')}</button>`}</div></div>`;
+      <button class="small" data-div-edit="${esc(d.id)}">${t('edit')}</button>
+      ${['meeting','ai','operator'].includes(d.id)?'':`<button class="small danger" data-div-del="${esc(d.id)}">${t('del')}</button>`}</div></div>`;
   }).join('');
   $('emp-list').innerHTML=S.employees.map(e=>`
     <div class="card"><div class="emp-head">
@@ -1280,9 +1303,9 @@ function renderEmployees(){
         <div class="muted"><span class="dot ${esc(e.status)}"></span>${esc(e.role||'')} • ${esc(divName(e.div))}</div>
         ${e.task?`<div class="muted">📌 ${esc(e.task)}</div>`:''}
       </div>
-      <button class="small" data-emp-view="${e.id}">👁</button>
-      <button class="small" data-emp-edit="${e.id}">${t('edit')}</button>
-      <button class="small danger" data-emp-del="${e.id}">${t('del')}</button>
+      <button class="small" data-emp-view="${esc(e.id)}">👁</button>
+      <button class="small" data-emp-edit="${esc(e.id)}">${t('edit')}</button>
+      <button class="small danger" data-emp-del="${esc(e.id)}">${t('del')}</button>
     </div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
   fillSelect($('f-div'),S.divisions.map(d=>({v:d.id,label:d.name})),$('f-div').value);
   fillSelect($('task-div-filter'),[{v:'',label:t('allDiv')},...S.divisions.map(d=>({v:d.id,label:d.name}))],$('task-div-filter').value);
@@ -1308,10 +1331,10 @@ function renderTasks(){
       ${x.result?`<div class="task-result">${esc(x.result)}</div>`:''}
       ${x.run_error?`<div class="task-error">⚠️ ${esc(x.run_error)}</div>`:''}
       <div class="row">
-        <button class="small status-btn" data-task-cycle="${x.id}">${t(x.status)} ▸</button>
-        ${ag&&x.kind!=='operator'?`<button class="small primary" data-task-run-agent="${x.id}">▶ Jalankan Agent</button>`:''}
+        <button class="small status-btn" data-task-cycle="${esc(x.id)}">${t(x.status)} ▸</button>
+        ${ag&&x.kind!=='operator'?`<button class="small primary" data-task-run-agent="${esc(x.id)}">▶ Jalankan Agent</button>`:''}
         <span class="grow"></span>
-        <button class="small danger" data-task-del="${x.id}">${t('del')}</button>
+        <button class="small danger" data-task-del="${esc(x.id)}">${t('del')}</button>
       </div></div>`;}).join('')||`<p class="muted">${t('none')}</p>`;
 }
 const agents=()=>S.employees.filter(e=>e.is_agent&&e.agent_kind!=='operator');
@@ -1383,8 +1406,8 @@ function renderAi(){
       <div class="grow" style="min-width:0"><div class="title">🤖 ${esc(e.name)}</div>
       <div class="muted">${esc(e.role||'Asisten AI')} • Ruang Asisten AI</div>
       ${e.instructions?`<div class="muted">${esc(e.instructions)}</div>`:''}</div>
-      <button class="small" data-agent-edit="${e.id}">${t('edit')}</button>
-      <button class="small danger" data-agent-del="${e.id}">${t('del')}</button>
+      <button class="small" data-agent-edit="${esc(e.id)}">${t('edit')}</button>
+      <button class="small danger" data-agent-del="${esc(e.id)}">${t('del')}</button>
     </div></div>`).join('')||'<p class="muted">Belum ada agent. Tambahkan maks 2 agent.</p>';
   fillSelect($('ai-chat-agent'),list.map(e=>({v:e.id,label:e.name})),$('ai-chat-agent').value);
   fillSelect($('sch-agent'),list.map(e=>({v:e.id,label:e.name})),$('sch-agent').value);
@@ -1400,7 +1423,7 @@ function renderAi(){
       <div>${esc(x.prompt||'')}</div>
       ${x.last_status?`<div class="muted">Terakhir: ${esc(x.last_status)}</div>`:''}
       <div class="row" style="margin-top:6px"><span class="grow"></span>
-      <button class="small danger" data-schedule-del="${x.id}">${t('del')}</button></div></div>`;
+      <button class="small danger" data-schedule-del="${esc(x.id)}">${t('del')}</button></div></div>`;
   }).join('')||'<p class="muted">Belum ada jadwal agent.</p>';
   const drive=(serverCompany&&serverCompany.google_drive_url)||S.driveUrl||'';
   $('drive-link').classList.toggle('hidden',!drive);
@@ -1427,7 +1450,7 @@ function renderAnn(){
   $('ann-list').innerHTML=[...S.announcements].reverse().map(a=>`
     <div class="card"><div>📣 ${esc(a.text)}</div>
     <div class="row" style="margin-top:6px"><span class="muted grow">${new Date(a.at).toLocaleString({id:'id-ID',en:'en-US',su:'su-ID',jv:'jv-ID'}[S.lang]||'id-ID')}</span>
-    <button class="small danger" data-ann-del="${a.id}">${t('del')}</button></div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
+    <button class="small danger" data-ann-del="${esc(a.id)}">${t('del')}</button></div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
 }
 function renderChat(){
   $('chat-log').innerHTML=S.chat.slice(-30).map(m=>`
@@ -1436,9 +1459,13 @@ function renderChat(){
 }
 const PRESETS=['#2563eb','#0ea5e9','#16a34a','#f59e0b','#ec4899','#8b5cf6','#ef4444','#0f766e'];
 function renderSettings(){
+  // B4: Reset Demo/Impor JSON hanya untuk demo lokal; di mode server
+  // keduanya bisa menimpa data perusahaan asli, jadi disembunyikan.
+  $('btn-import').classList.toggle('hidden',serverMode);
+  $('btn-reset').classList.toggle('hidden',serverMode);
   $('set-company').value=S.company; $('set-color').value=S.color;
   $('set-quality').value=S.quality; $('set-lang').value=S.lang;
-  $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
+  $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${esc(c)}" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('');
 }
 function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderMeeting();renderTasks();renderAnn();renderChat();renderAi();renderStage4();renderSettings();}
 function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
@@ -1809,7 +1836,7 @@ function renderStage4(){
     <div class="card"><div class="row">
       <span class="grow" style="min-width:0"><span class="title">🎵 ${esc(tr.title)}</span>
       <span class="muted"> ${tr.size_bytes?Math.round(tr.size_bytes/1024)+' KB':''}</span></span>
-      <button class="small primary" data-music-play="${i}">▶</button>
+      <button class="small primary" data-music-play="${esc(i)}">▶</button>
       ${admin?`<button class="small danger" data-music-del="${esc(tr.id)}">${t('del')}</button>`:''}
     </div></div>`).join('')||'<p class="muted">Belum ada lagu. HO/admin dapat mengunggah MP3.</p>';
   $('music-form').classList.toggle('hidden',!admin);
@@ -1835,7 +1862,7 @@ function renderStage4(){
       <div class="emp-ava" style="background:${esc(e.color)}">${empIcon(e)}</div>
       <div class="grow" style="min-width:0"><div class="title">🖥️ ${esc(e.name)}</div>
       <div class="muted">${esc(e.role||'Operator Web')} • Ruang Operator Web</div></div>
-      <button class="small danger" data-operator-del="${e.id}">${t('del')}</button>
+      <button class="small danger" data-operator-del="${esc(e.id)}">${t('del')}</button>
     </div></div>`).join('')||'<p class="muted">Belum ada agent operator. Total agent Asisten AI + Operator maks 2.</p>';
   $('btn-add-operator').style.display=admin?'':'none';
   fillSelect($('op-task-agent'),ops.map(e=>({v:e.id,label:e.name})),$('op-task-agent').value);
@@ -2077,9 +2104,12 @@ $('btn-export').onclick=()=>{
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download='virtual-office.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
-$('btn-import').onclick=()=>$('import-file').click();
+$('btn-import').onclick=()=>{
+  if(serverMode){toast('Impor JSON dimatikan di mode server agar data perusahaan aman');return;}
+  $('import-file').click();};
 $('import-file').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f)return;
+  if(serverMode){toast('Impor JSON dimatikan di mode server agar data perusahaan aman');e.target.value='';return;}
   try{
     const data=JSON.parse(await f.text());
     if(!data||!Array.isArray(data.divisions)||!Array.isArray(data.employees))throw new Error('bad');
@@ -2087,7 +2117,9 @@ $('import-file').addEventListener('change',async e=>{
   }catch(err){toast(t('importBad'));}
   e.target.value='';
 });
-$('btn-reset').onclick=()=>{if(confirm(t('confirmDel'))){S=defaultState();S.guided=true;refresh();toast(t('resetOk'));}};
+$('btn-reset').onclick=()=>{
+  if(serverMode){toast('Atur Ulang Demo dimatikan di mode server agar data perusahaan aman');return;}
+  if(confirm(t('confirmDel'))){S=defaultState();S.guided=true;refresh();toast(t('resetOk'));}};
 $('guide-ok').onclick=()=>{S.guided=true;save();$('guide').classList.remove('open');};
 
 
@@ -2095,9 +2127,14 @@ $('guide-ok').onclick=()=>{S.guided=true;save();$('guide').classList.remove('ope
 function scheduleSync(){
   if(!serverMode||applyingServer||!serverCompany)return;
   clearTimeout(syncTimer);
-  syncTimer=setTimeout(()=>{api('sync_state',{company_id:serverCompany.id,state:{
-    company:S.company,color:S.color,divisions:S.divisions,employees:S.employees,
-    tasks:S.tasks,announcements:S.announcements,decor:S.decor}}).catch(()=>toast('Sinkronisasi gagal, data lokal tetap tersimpan'));},900);
+  syncTimer=setTimeout(()=>{
+    const sent={divisions:S.divisions.map(d=>d.id),employees:S.employees.map(e=>e.id),
+      tasks:S.tasks.map(x=>x.id),announcements:S.announcements.map(a=>a.id)};
+    api('sync_state',{company_id:serverCompany.id,known:knownServerIds,state:{
+      company:S.company,color:S.color,divisions:S.divisions,employees:S.employees,
+      tasks:S.tasks,announcements:S.announcements,decor:S.decor}})
+      .then(()=>{knownServerIds=sent;})
+      .catch(()=>toast('Sinkronisasi gagal, data lokal tetap tersimpan'));},900);
 }
 async function api(action,payload={}){
   const initData=captureTelegramInitData()||telegramInitData;
@@ -2129,6 +2166,8 @@ function applyServerData(data){
         telegram:data.company&&data.company.meeting_telegram_url,
         zoom:data.company&&data.company.meeting_zoom_url})};
     S=Object.assign(defaultState(),sanitizeForClient(data.state),keep); normalizeState();
+    knownServerIds={divisions:S.divisions.map(d=>d.id),employees:S.employees.map(e=>e.id),
+      tasks:S.tasks.map(x=>x.id),announcements:S.announcements.map(a=>a.id)};
     save();renderAll();buildOffice();
   }finally{applyingServer=false;}
 }
@@ -2150,8 +2189,8 @@ function renderServerPanel(){
     $('srv-pending').innerHTML=(isAdmin&&pending.length)?
       '<label>Menunggu persetujuan</label>'+pending.map(m=>
         '<div class="card"><div class="row"><span class="grow">'+esc(m.display_name||m.telegram_username||m.telegram_id)+'</span>'+
-        '<button class="small primary" data-approve="'+m.id+'">Setujui</button>'+
-        '<button class="small danger" data-reject="'+m.id+'">Tolak</button></div></div>').join(''):'';
+        '<button class="small primary" data-approve="'+esc(m.id)+'">Setujui</button>'+
+        '<button class="small danger" data-reject="'+esc(m.id)+'">Tolak</button></div></div>').join(''):'';
     $('srv-invite-btn').style.display=isAdmin?'':'none';
     $('srv-backup-btn').style.display=isAdmin?'':'none';
   }else{
@@ -2249,8 +2288,12 @@ async function serverBootstrap(extra={}){
     if(window.Telegram&&Telegram.WebApp){Telegram.WebApp.ready();if(Telegram.WebApp.expand)Telegram.WebApp.expand();}
     const slug=new URLSearchParams(location.search).get('company')||undefined;
     const startParam=(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegram.WebApp.initDataUnsafe.start_param)||'';
-    const inviteFromStart=startParam.startsWith('invite_')?startParam.slice(7):undefined;
+    const inviteFromStart=(!inviteStartConsumed&&startParam.startsWith('invite_'))
+      ?startParam.slice(7):undefined;
     const data=await api('bootstrap',{company_slug:slug,...(inviteFromStart&&!extra.invite_code?{invite_code:inviteFromStart}:{}),...extra});
+    // Undangan sudah diproses server (pending/terhubung/ditolak sebagai
+    // bukan anggota): jangan kirim ulang saat Coba Lagi (B5).
+    if(inviteFromStart||extra.invite_code)inviteStartConsumed=true;
     if(data.needs_company){setServerState('needs_company','Kamu belum punya perusahaan. Buat perusahaan baru atau masuk dengan kode undangan.');return;}
     if(data.pending){setServerState('pending','Menunggu persetujuan HO/admin '+((data.company&&data.company.name)||'perusahaan')+'.');return;}
     serverState='connected';serverStatusText='Terhubung ke server.';
@@ -2305,7 +2348,7 @@ $('server-panel').addEventListener('click',async e=>{
 renderAll(); buildOffice(); resize(); animate();
 serverBootstrap();
 window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},
-  openDetail,showTab,renderAi,renderMeeting,renderStage4,sanitizeForClient,canManageStage4,validateMeetingUrl,normalizeMeetingLinks,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},
+  openDetail,showTab,renderAi,renderMeeting,renderStage4,sanitizeForClient,canManageStage4,validateMeetingUrl,normalizeMeetingLinks,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},get webglOk(){return webglOk;},get knownServerIds(){return knownServerIds;},esc,
   setServerRoleForTest(role){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
     serverMe={role,status:'active'};renderAll();},
   clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;renderAll();}};
