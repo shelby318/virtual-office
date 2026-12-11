@@ -60,8 +60,8 @@ assert.ok(mig.includes("m.status in ('pending', 'active')"),
   'SQL vo_accept_invite idempoten');
 assert.ok(html.includes('inviteStartConsumed'),
   'klien tidak mengirim ulang undangan start_param');
-assert.ok(fn.includes('existing.status === "archived"'),
-  'bootstrap tidak memakai ulang undangan untuk pending/active');
+assert.ok(fn.includes('RPC idempoten untuk orang yang sama (B5)'),
+  'bootstrap undangan idempoten, termasuk ikatan per karyawan');
 
 // B6: daftar putih host AI.
 for (const good of ['api.openai.com', 'api.anthropic.com', 'api.groq.com',

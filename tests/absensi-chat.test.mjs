@@ -23,7 +23,7 @@ assert.ok(fn.includes('chat_messages: [...chatRows].reverse()'),
   'riwayat chat ikut bootstrap, urut lama ke baru');
 assert.ok(fn.includes('.slice(0, 500)'), 'isi chat dibatasi server');
 assert.ok(fn.includes('me.display_name'), 'nama pengirim dari server');
-assert.ok(fn.includes('validClientKeyOrEmpty(payload.sender_client_key)'));
+assert.ok(fn.includes('boundEmp?.client_key'), 'identitas chat dari avatar terikat (revisi 6)');
 assert.ok(fn.includes('work_date=gte.'), 'absensi difilter rentang tanggal');
 
 // Frontend: tab + halaman absensi, riwayat chat dengan waktu, semua esc().
@@ -37,8 +37,8 @@ assert.ok(html.includes('esc(m.from)') && html.includes('esc(m.text)'),
   'chat ter-escape (anti XSS)');
 assert.ok(html.includes('esc(r.name)'), 'nama absensi ter-escape');
 assert.ok(html.includes('fmtWhen(m.at)'), 'waktu pesan tampil');
-assert.ok(html.includes("empById('emp-'+serverMe.member_id)"),
-  'mode server pengirim akun sendiri');
+assert.ok(html.includes('const mine=myEmployee()'),
+  'mode server pengirim avatar terikat sendiri');
 const unescaped = html.match(/data-[a-z-]+="\$\{(?!esc\()[^}]+\}"/g) || [];
 assert.deepEqual(unescaped, [], 'tidak ada data-* tanpa esc()');
 
