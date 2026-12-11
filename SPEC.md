@@ -65,3 +65,14 @@ Dicatat 10 Des 2026 dari tanya-jawab satu per satu dengan Martin. Martin menegas
 - Saat mengisi data, karyawan diberi tahu WhatsApp dan emailnya dapat dilihat semua karyawan di perusahaan yang sama.
 - Setiap karyawan memilih sendiri satu tema avatar; satu kantor boleh berisi tema berbeda-beda.
 - Tahap pembuatan: 1) demo satu perusahaan satu file HTML; 2) server banyak perusahaan + Telegram; 3) agent AI terjadwal, Ruang Asisten AI, Google Drive; 4) bahasa Sunda/Jawa, musik MP3, editor dekorasi, Ruang Operator Web terakhir.
+
+## Revisi 1-9 (Martin, 11 Des 2026 malam)
+1. Menu gelembung melayang bersimbol/ikon, bukan tab berjejer, bukan inisial.
+2. Isi karyawan tersembunyi di dalam menu gelembung.
+3. Dashboard hanya kantor virtual 3D + absensi + simbol menu.
+4. Undangan per karyawan: isi data karyawan dulu, tombol generate link di bawahnya; satu link satu karyawan, sekali pakai, 1x24 jam.
+5. Klik link undangan (Telegram start_param) langsung masuk otomatis tanpa input kode; akun terikat ke data/avatar karyawan (status, absensi, chat menempel avatar). Masuk berikutnya otomatis. Tanpa undangan hanya tampilan pembuat perusahaan.
+6. Chat memakai identitas avatar yang terikat.
+7. Ruang meeting 3D bisa diklik, muncul pilihan WhatsApp/Telegram/Zoom.
+8. Klik avatar sendiri: edit avatar, edit data, edit dekorasi/aksesoris (aksesoris avatar: topi, kacamata, headphone, mahkota, pita, bintang).
+9. Klik avatar karyawan lain: menu chat + minta bantuan tugas, chat bawaan Virtual Office.

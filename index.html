@@ -34,8 +34,8 @@
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   button.danger{color:var(--bad)}
   button.small{padding:5px 9px;font-size:12.5px;border-radius:8px}
-  main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:14px;padding:14px;max-width:1500px;width:100%;margin:0 auto}
-  #stage-wrap{position:sticky;top:78px;align-self:start;height:min(760px,calc(100dvh - 104px));border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);background:#eaf2fb;min-height:420px}
+  main{flex:1;display:block;padding:10px;max-width:1500px;width:100%;margin:0 auto}
+  #stage-wrap{position:relative;height:calc(100dvh - 92px);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);background:#eaf2fb;min-height:420px}
   body.dark #stage-wrap{background:#101c33}
   #stage{position:absolute;inset:0}
   #stage canvas{display:block;touch-action:none}
@@ -44,11 +44,16 @@
   #stage-wrap:fullscreen{width:100%;height:100%;border-radius:0}
   #stage-wrap.fs-fallback{position:fixed;inset:0;z-index:90;width:100dvw;height:100dvh;border-radius:0}
   .stage-badge{position:absolute;right:10px;top:10px;background:var(--panel);color:var(--text);font-size:12px;padding:6px 10px;border-radius:999px;box-shadow:var(--shadow)}
-  aside{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;min-height:420px}
-  nav.tabs{display:flex;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
-  nav.tabs::-webkit-scrollbar{display:none}
-  nav.tabs button{flex:1;border:none;border-radius:0;padding:12px 6px;font-size:13.5px;background:transparent;color:var(--muted);white-space:nowrap;border-bottom:3px solid transparent}
-  nav.tabs button.active{color:var(--accent);font-weight:700;border-bottom-color:var(--accent)}
+  /* Revisi 1-3: dashboard hanya kantor 3D + absensi + gelembung menu.
+     Panel isi tersembunyi, terbuka saat gelembung diklik. */
+  aside{position:fixed;top:0;right:0;z-index:45;width:min(420px,94vw);height:100dvh;background:var(--panel);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;transform:translateX(105%);transition:transform .28s ease}
+  aside.open{transform:translateX(0)}
+  #panel-close{position:absolute;top:10px;right:10px;z-index:2;width:38px;height:38px;border-radius:50%;font-size:17px;box-shadow:var(--shadow)}
+  nav.tabs{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:10px}
+  nav.tabs button{width:58px;height:58px;border-radius:50%;border:2px solid var(--border);background:var(--panel);color:var(--text);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
+  nav.tabs button .bubble-icon{font-size:22px;line-height:1}
+  nav.tabs button .bubble-label{font-size:8.5px;line-height:1.05;font-weight:700;max-width:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  nav.tabs button.active{border-color:var(--accent);background:var(--accent-soft);transform:scale(1.08)}
   .tab-page{display:none;padding:14px;overflow-y:auto;flex:1}
   .tab-page.active{display:block}
   .tab-page h2{margin:0 0 10px;font-size:16px}
@@ -111,10 +116,12 @@
   .meeting-wa{background:#16a34a}.meeting-tg{background:#229ed9}.meeting-zoom{background:#2563eb}
   .meeting-link.disabled{background:#94a3b8;cursor:not-allowed;box-shadow:none}
   @media(max-width:900px){
-    main{grid-template-columns:1fr;padding:10px;gap:10px}
-    #stage-wrap{position:relative;top:0;min-height:0;height:47dvh}
-    aside{min-height:0}
-    .tab-page{overflow:visible}
+    main{padding:8px}
+    #stage-wrap{position:relative;top:0;min-height:0;height:calc(100dvh - 118px)}
+    nav.tabs{right:8px;gap:7px}
+    nav.tabs button{width:50px;height:50px}
+    nav.tabs button .bubble-icon{font-size:19px}
+    .tab-page{overflow-y:auto;padding-top:52px}
     header{padding:8px 12px;flex-wrap:wrap}
     .head-text h1{font-size:16px}
     .head-attendance{order:3;width:100%;justify-content:space-between}
@@ -154,22 +161,24 @@
     <div class="stage-hint" data-i18n="hint">Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail</div>
   </section>
 
-  <aside>
-    <nav class="tabs" id="tabs">
-      <button data-tab="karyawan" class="active" data-i18n="tabEmp">Karyawan</button>
-      <button data-tab="rapat">📹 Ruang Rapat</button>
-      <button data-tab="tugas" data-i18n="tabTask">Tugas</button>
-      <button data-tab="pengumuman" data-i18n="tabAnn">Pengumuman</button>
-      <button data-tab="chat" data-i18n="tabChat">Chat</button>
-      <button data-tab="absensi">🕐 Absensi</button>
-      <button data-tab="ai">🤖 Asisten AI</button>
-      <button data-tab="operator" data-i18n="tabOperator">🖥️ Operator Web</button>
-      <button data-tab="musik" data-i18n="tabMusic">🎵 Musik &amp; Dekor</button>
-      <button data-tab="pengaturan" data-i18n="tabSet">Pengaturan</button>
-    </nav>
+  <nav class="tabs" id="tabs" aria-label="Menu Virtual Office">
+    <button data-tab="karyawan" title="Karyawan"><span class="bubble-icon">👥</span><span class="bubble-label" data-i18n="tabEmp">Karyawan</span></button>
+    <button data-tab="rapat" title="Ruang Rapat"><span class="bubble-icon">📹</span><span class="bubble-label">Rapat</span></button>
+    <button data-tab="tugas" title="Tugas"><span class="bubble-icon">📋</span><span class="bubble-label" data-i18n="tabTask">Tugas</span></button>
+    <button data-tab="pengumuman" title="Pengumuman"><span class="bubble-icon">📢</span><span class="bubble-label" data-i18n="tabAnn">Pengumuman</span></button>
+    <button data-tab="chat" title="Chat"><span class="bubble-icon">💬</span><span class="bubble-label" data-i18n="tabChat">Chat</span></button>
+    <button data-tab="absensi" title="Absensi"><span class="bubble-icon">🕐</span><span class="bubble-label">Absensi</span></button>
+    <button data-tab="ai" title="Asisten AI"><span class="bubble-icon">🤖</span><span class="bubble-label">Asisten AI</span></button>
+    <button data-tab="operator" title="Operator Web"><span class="bubble-icon">🖥️</span><span class="bubble-label">Operator</span></button>
+    <button data-tab="musik" title="Musik dan Dekor"><span class="bubble-icon">🎵</span><span class="bubble-label">Musik</span></button>
+    <button data-tab="pengaturan" title="Pengaturan"><span class="bubble-icon">⚙️</span><span class="bubble-label" data-i18n="tabSet">Pengaturan</span></button>
+  </nav>
+
+  <aside id="panel">
+    <button id="panel-close" type="button" aria-label="Tutup panel">✕</button>
 
     <!-- KARYAWAN -->
-    <div class="tab-page active" id="page-karyawan">
+    <div class="tab-page" id="page-karyawan">
       <div class="row"><h2 class="grow" data-i18n="empTitle">Karyawan &amp; Divisi</h2>
         <button class="primary small" id="btn-add-emp" data-i18n="addEmp">+ Karyawan</button>
         <button class="small" id="btn-add-div" data-i18n="addDiv">+ Divisi</button></div>
@@ -193,6 +202,16 @@
           <option value="perempuan" data-i18n="female">Perempuan</option>
         </select>
         <label data-i18n="fColor">Warna pakaian/avatar</label><input type="color" id="f-color" value="#2563eb" style="height:42px;padding:4px">
+        <label>Aksesoris avatar</label>
+        <select id="f-accessory">
+          <option value="none">Tanpa aksesoris</option>
+          <option value="topi">🎩 Topi</option>
+          <option value="kacamata">🕶️ Kacamata</option>
+          <option value="headphone">🎧 Headphone</option>
+          <option value="mahkota">👑 Mahkota</option>
+          <option value="pita">🎀 Pita</option>
+          <option value="bintang">⭐ Bintang</option>
+        </select>
         <label data-i18n="fStatus">Status</label>
         <select id="f-status">
           <option value="online">Online</option><option value="sibuk">Sibuk</option>
@@ -205,6 +224,12 @@
         <p class="muted" data-i18n="privacyNote">WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.</p>
         <div class="row"><button type="submit" class="primary grow" data-i18n="save">Simpan</button>
         <button type="button" id="emp-cancel" data-i18n="cancel">Batal</button></div>
+        <div id="emp-invite-box" style="margin-top:12px;border-top:1px dashed var(--border);padding-top:10px">
+          <p class="muted">Undangan per karyawan: simpan data karyawan dulu, lalu buat link undangannya. Satu link hanya untuk karyawan ini, sekali pakai, berlaku 1x24 jam. Karyawan klik link langsung masuk tanpa input kode.</p>
+          <button type="button" id="btn-emp-invite" class="primary" style="width:100%">🔗 Generate Link Undangan Karyawan Ini</button>
+          <p class="muted" id="emp-invite-out" style="word-break:break-all"></p>
+          <button type="button" id="btn-copy-invite" class="hidden" style="width:100%">📋 Salin Link Undangan</button>
+        </div>
       </form>
 
       <form id="div-form" class="form-box hidden">
@@ -471,13 +496,12 @@
         <div id="server-create" class="hidden">
           <label>Nama perusahaan baru</label><input id="srv-company-name" maxlength="80" placeholder="Nama perusahaan">
           <button class="primary" id="srv-create-btn" style="margin-top:8px;width:100%">Buat Perusahaan (jadi HO/Admin)</button>
-          <label>atau masuk dengan kode undangan</label><input id="srv-invite-code" maxlength="80" placeholder="Kode undangan">
-          <button id="srv-join-btn" style="margin-top:8px;width:100%">Masuk dengan Undangan</button>
+          <p class="muted">Karyawan masuk lewat link undangan dari HO/admin, tanpa input kode.</p>
         </div>
         <div id="server-company" class="hidden">
           <div class="row wrap">
             <button class="primary" id="srv-clock-btn">🕐 Absen Masuk/Pulang</button>
-            <button id="srv-invite-btn">✉️ Buat Undangan 24 Jam</button>
+            <button id="srv-invite-btn" class="hidden">✉️ Buat Undangan 24 Jam</button>
             <button id="srv-backup-btn">⬇ Cadangan Data</button>
           </div>
           <p class="muted" id="srv-attendance"></p>
@@ -529,8 +553,7 @@
   <div id="server-gate-create" class="hidden">
     <label>Nama perusahaan baru</label><input id="gate-company-name" maxlength="80" placeholder="Nama perusahaan">
     <button class="primary" id="gate-create-btn" style="margin-top:8px;width:100%">Buat Perusahaan (jadi HO/Admin)</button>
-    <label>atau masuk dengan kode undangan</label><input id="gate-invite-code" maxlength="80" placeholder="Kode undangan">
-    <button id="gate-join-btn" style="margin-top:8px;width:100%">Masuk dengan Undangan</button>
+    <p class="muted">Karyawan masuk lewat link undangan dari HO/admin, tanpa input kode.</p>
   </div>
   <button class="primary hidden" id="gate-retry-btn" style="margin-top:12px;width:100%">Coba Lagi</button>
 </div></div>
@@ -598,7 +621,10 @@ function defaultState(){return {
   chat:[{id:uid(),from:'Raka Pradana',text:'Selamat pagi semua, selamat bekerja!',at:Date.now()}],
   agentSchedules:[],agentChat:[],driveUrl:'',meetingLinks:{whatsapp:'',telegram:'',zoom:''},decor:{},musicTracks:[],operatorSites:[],operatorJobs:[]
 };}
-function normalizeEmployees(list){(list||[]).forEach(e=>{if(e.gender!=='perempuan')e.gender='laki';e.is_agent=!!e.is_agent;e.agent_kind=e.agent_kind==='operator'?'operator':'assistant';if(e.is_agent)e.div=e.agent_kind==='operator'?'operator':'ai';});return list;}
+const ACCESSORIES=['none','topi','kacamata','headphone','mahkota','pita','bintang'];
+function normalizeEmployees(list){(list||[]).forEach(e=>{if(e.gender!=='perempuan')e.gender='laki';e.is_agent=!!e.is_agent;e.agent_kind=e.agent_kind==='operator'?'operator':'assistant';if(e.is_agent)e.div=e.agent_kind==='operator'?'operator':'ai';if(!ACCESSORIES.includes(e.accessory))e.accessory='none';});return list;}
+const myEmployee=()=>{if(!(serverMode&&serverMe))return null;return S.employees.find(e=>e.id===serverMe.employee_client_key)||S.employees.find(e=>e.member_id&&e.member_id===serverMe.member_id)||empById('emp-'+serverMe.member_id)||null;};
+const isMyEmployee=e=>{const mine=myEmployee();return !!mine&&!!e&&mine.id===e.id;};
 const SECRET_RE=/(api[_-]?key|secret|token|password|ciphertext)/i;
 function sanitizeForClient(v){
   if(Array.isArray(v))return v.map(sanitizeForClient);
@@ -853,12 +879,50 @@ function buildMonster(color){
     a.rotation.x=-.95;a.rotation.z=side*.35;g.add(a);return a;};
   return {group:g,armL:mkArm(-1),armR:mkArm(1),head};
 }
+function addAccessory(av,emp){
+  const kind=emp.accessory||'none'; if(kind==='none'||!av.head)return av;
+  const head=av.head, kid=emp.theme==='anak', pet=emp.theme==='pet', mon=emp.theme==='monster';
+  const y=pet?.34:mon?.48:(kid?.27:.36), z=pet?.05:mon?.18:.02, sc=kid?.78:1;
+  if(kind==='topi'){
+    const brim=cyl(.42*sc,.42*sc,.05,0x1f2937,0,y,z); head.add(brim);
+    head.add(cyl(.27*sc,.30*sc,.34*sc,0x111827,0,y+.18*sc,z));
+    head.add(cyl(.305*sc,.305*sc,.08,0xef4444,0,y+.05,z));
+  }else if(kind==='kacamata'){
+    const gz=pet?.36:mon?.58:(kid?.25:.33), gy=pet?.10:mon?.02:(kid?.02:.03);
+    [-1,1].forEach(side=>{
+      const lens=new THREE.Mesh(new THREE.TorusGeometry(.11*sc,.025,10,24),mat(0x111827,.4));
+      lens.position.set(side*.14*sc,gy,gz); head.add(lens);
+      const glass=ball(.095*sc,0x0ea5e9,side*.14*sc,gy,gz,1,1,.25); glass.castShadow=false; head.add(glass);
+    });
+    head.add(box(.16,.035,.03,0x111827,0,gy+.03,gz));
+  }else if(kind==='headphone'){
+    const band=new THREE.Mesh(new THREE.TorusGeometry(.38*sc,.045,10,28,Math.PI),mat(0x7c3aed,.5));
+    band.position.set(0,y-.10,z-.02); head.add(band);
+    [-1,1].forEach(side=>head.add(cyl(.15*sc,.15*sc,.10,0x7c3aed,side*.38*sc,y-.12,z)));
+  }else if(kind==='mahkota'){
+    head.add(cyl(.30*sc,.34*sc,.20*sc,0xfbbf24,0,y+.08,z));
+    for(let i=0;i<5;i++){const a=i/5*Math.PI*2;
+      head.add(cone(.07*sc,.22*sc,0xf59e0b,Math.sin(a)*.27*sc,y+.27*sc,z+Math.cos(a)*.27*sc));}
+    head.add(ball(.06,0xef4444,0,y+.10,z+.33*sc));
+  }else if(kind==='pita'){
+    [-1,1].forEach(side=>{const bow=ball(.16*sc,0xec4899,side*.17*sc,y+.05,z+.16,1.4,.65,.55);
+      bow.rotation.z=side*.45; head.add(bow);});
+    head.add(ball(.08,0xfbcfe8,0,y+.05,z+.22));
+  }else if(kind==='bintang'){
+    const star=cone(.20*sc,.42*sc,0xfbbf24,.30*sc,y+.18,z+.12);
+    star.rotation.z=-.5; head.add(star);
+    head.add(ball(.09,0xfde68a,.30*sc,y+.05,z+.12));
+  }
+  return av;
+}
 function buildAvatar(emp){
   const c=new THREE.Color(emp.color||'#2563eb').getHex();
-  if(emp.theme==='pet')return buildPet(c);
-  if(emp.theme==='monster')return buildMonster(c);
-  if(emp.theme==='anak')return buildHuman(c,true,emp.gender);
-  return buildHuman(c,false,emp.gender);
+  let av;
+  if(emp.theme==='pet')av=buildPet(c);
+  else if(emp.theme==='monster')av=buildMonster(c);
+  else if(emp.theme==='anak')av=buildHuman(c,true,emp.gender);
+  else av=buildHuman(c,false,emp.gender);
+  return addAccessory(av,emp);
 }
 function buildDesk(accent){
   const g=new THREE.Group();
@@ -1121,6 +1185,7 @@ function buildOffice(){
     const shade=cone(.30,.42,0xfde68a,cx+3.25,1.82,-2.2); shade.rotation.x=Math.PI;
     shade.material.emissive=new THREE.Color(0xf59e0b); shade.material.emissiveIntensity=.35; room.add(shade);
 
+    if(div.id==='meeting')room.traverse(o=>{o.userData.meetingRoom=true;});
     const doorIn=toWorld(0,ROOM_FRONT-.85);
     const doorOut=toWorld(0,ROOM_FRONT+1.15);
     const emps=S.employees.filter(e=>e.div===div.id);
@@ -1255,8 +1320,13 @@ if(webglOk)renderer.domElement.addEventListener('pointerup',e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
   ptr.x=((e.clientX-r.left)/r.width)*2-1; ptr.y=-((e.clientY-r.top)/r.height)*2+1;
   ray.setFromCamera(ptr,camera);
-  const hits=ray.intersectObjects([...actors.values()].map(a=>a.group),true);
+  const hits=ray.intersectObjects(office?[office]:[...actors.values()].map(a=>a.group),true);
   const hit=hits.find(h=>h.object.userData.empId);
+  const meetingHit=hits.find(h=>h.object.userData.meetingRoom);
+  // Avatar di dalam ruang rapat tetap bisa diklik; selain itu klik
+  // ruangan meeting membuka pilihan WhatsApp/Telegram/Zoom (revisi 7).
+  if(hit&&(!meetingHit||hits.indexOf(hit)<hits.indexOf(meetingHit))){openDetail(hit.object.userData.empId);return;}
+  if(meetingHit){showTab('rapat');return;}
   if(hit){openDetail(hit.object.userData.empId);return;}
   // Cadangan: avatar terdekat dari titik ketuk di layar (badan atau label nama).
   const limit=isTouch?68:42;
@@ -1336,12 +1406,17 @@ function renderEmployees(){
       </div>
       <button class="small" data-emp-view="${esc(e.id)}">👁</button>
       <button class="small" data-emp-edit="${esc(e.id)}">${t('edit')}</button>
+      ${serverMode&&isServerAdmin()&&!e.is_agent&&!e.bound?`<button class="small primary" data-emp-invite="${esc(e.id)}">🔗 Undangan</button>`:''}
+      ${e.bound?'<span class="chip">✅ Terhubung</span>':''}
       <button class="small danger" data-emp-del="${esc(e.id)}">${t('del')}</button>
     </div></div>`).join('')||`<p class="muted">${t('none')}</p>`;
   fillSelect($('f-div'),S.divisions.map(d=>({v:d.id,label:d.name})),$('f-div').value);
   fillSelect($('task-div-filter'),[{v:'',label:t('allDiv')},...S.divisions.map(d=>({v:d.id,label:d.name}))],$('task-div-filter').value);
   fillSelect($('task-assignee'),S.employees.map(e=>({v:e.id,label:e.name+(e.is_agent?' 🤖':'')})),$('task-assignee').value);
-  fillSelect($('chat-sender'),S.employees.map(e=>({v:e.id,label:e.name})),$('chat-sender').value);
+  const mine=myEmployee();
+  fillSelect($('chat-sender'),mine?[{v:mine.id,label:mine.name+' (kamu)'}]
+    :S.employees.map(e=>({v:e.id,label:e.name})),mine?mine.id:$('chat-sender').value);
+  $('chat-sender').disabled=!!mine;
   fillSelect($('chat-mention'),[{v:'',label:t('noMention')},...S.employees.map(e=>({v:e.id,label:e.name}))],$('chat-mention').value);
 }
 function taskAgent(x){
@@ -1573,13 +1648,36 @@ function openDetail(id){
     <div class="kv"><span>WhatsApp</span><span>${esc(e.wa||'-')}</span></div>
     <div class="kv"><span>Telegram</span><span>${e.tg?'@'+esc(e.tg.replace(/^@/,'')):'-'}</span></div>
     <div class="kv"><span>Email</span><span>${esc(e.email||'-')}</span></div>
-    <div class="row" style="margin-top:16px">
-      <button class="primary grow" id="detail-edit">${t('edit')}</button>
+    ${isMyEmployee(e)?`
+    <div style="margin-top:16px;display:grid;gap:8px">
+      <button class="primary" id="detail-edit-avatar">🧑 Edit Avatar</button>
+      <button id="detail-edit-data">📝 Edit Data</button>
+      <button id="detail-edit-decor">🎀 Edit Dekorasi/Aksesoris</button>
+    </div>`:(!e.is_agent?`
+    <div style="margin-top:16px;display:grid;gap:8px">
+      <button class="primary" id="detail-chat">💬 Chat</button>
+      <button id="detail-help-task">🆘 Minta Bantuan Tugas</button>
+    </div>`:'')}
+    <div class="row" style="margin-top:12px">
+      ${(!serverMode||isServerAdmin())&&!isMyEmployee(e)?`<button class="grow" id="detail-edit">${t('edit')}</button>`:''}
       <button class="grow" id="detail-close">${t('close')}</button>
     </div>`;
   $('detail').classList.add('open');
   $('detail-close').onclick=()=>$('detail').classList.remove('open');
-  $('detail-edit').onclick=()=>{$('detail').classList.remove('open');showTab('karyawan');openEmpForm(e);};
+  const detailEdit=$('detail-edit');
+  if(detailEdit)detailEdit.onclick=()=>{$('detail').classList.remove('open');showTab('karyawan');openEmpForm(e);};
+  const editMine=focusId=>{$('detail').classList.remove('open');showTab('karyawan');openEmpForm(e);
+    const el=$(focusId);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.focus();}};
+  if($('detail-edit-avatar'))$('detail-edit-avatar').onclick=()=>editMine('f-theme');
+  if($('detail-edit-data'))$('detail-edit-data').onclick=()=>editMine('f-name');
+  if($('detail-edit-decor'))$('detail-edit-decor').onclick=()=>editMine('f-accessory');
+  if($('detail-chat'))$('detail-chat').onclick=()=>{
+    $('detail').classList.remove('open');showTab('chat');
+    $('chat-mention').value=e.id;$('chat-text').focus();};
+  if($('detail-help-task'))$('detail-help-task').onclick=()=>{
+    $('detail').classList.remove('open');showTab('tugas');
+    $('task-assignee').value=e.id;
+    $('task-title').value='Minta bantuan: ';$('task-title').focus();};
 }
 $('detail').addEventListener('click',e=>{
   if(suppressDetailClick){suppressDetailClick=false;return;}
@@ -1590,10 +1688,16 @@ $('detail').addEventListener('click',e=>{
 function showTab(name){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
   document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));
+  $('panel').classList.add('open');
   if(name==='chat'){renderChat();loadChatHistory();}
   if(name==='absensi')loadAttendanceRecords();
 }
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab);});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;
+  if(b.classList.contains('active')&&$('panel').classList.contains('open')){
+    $('panel').classList.remove('open');b.classList.remove('active');return;}
+  showTab(b.dataset.tab);});
+$('panel-close').onclick=()=>{$('panel').classList.remove('open');
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.remove('active'));};
 
 /* employee / division CRUD */
 function openEmpForm(e){
@@ -1602,22 +1706,74 @@ function openEmpForm(e){
   $('f-id').value=e?e.id:''; $('f-name').value=e?e.name:''; $('f-role').value=e?e.role||'':'';
   fillSelect($('f-div'),S.divisions.map(d=>({v:d.id,label:d.name})),e?e.div:(S.divisions[0]||{}).id);
   $('f-theme').value=e?e.theme:'manusia'; $('f-gender').value=(e&&e.gender==='perempuan')?'perempuan':'laki'; $('f-color').value=e?e.color:S.color;
+  $('f-accessory').value=e&&ACCESSORIES.includes(e.accessory)?e.accessory:'none';
+  $('emp-invite-out').textContent='';$('btn-copy-invite').classList.add('hidden');
+  $('emp-invite-box').classList.toggle('hidden',!(serverMode&&isServerAdmin())||!!(e&&e.bound));
   $('f-status').value=e?e.status:'online'; $('f-task').value=e?e.task||'':'';
   $('f-wa').value=e?e.wa||'':''; $('f-tg').value=e?e.tg||'':''; $('f-email').value=e?e.email||'':'';
   $('f-name').focus();
 }
 $('btn-add-emp').onclick=()=>openEmpForm(null);
 $('emp-cancel').onclick=()=>$('emp-form').classList.add('hidden');
-$('emp-form').addEventListener('submit',ev=>{
-  ev.preventDefault();
+async function saveEmpFromForm(){
   const data={name:$('f-name').value.trim(),role:$('f-role').value.trim(),div:$('f-div').value,
-    theme:$('f-theme').value,gender:$('f-gender').value,color:$('f-color').value,status:$('f-status').value,
+    theme:$('f-theme').value,gender:$('f-gender').value,color:$('f-color').value,
+    accessory:$('f-accessory').value,status:$('f-status').value,
     task:$('f-task').value.trim(),wa:$('f-wa').value.trim(),tg:$('f-tg').value.trim().replace(/^@/,''),email:$('f-email').value.trim()};
-  if(!data.name)return;
-  const id=$('f-id').value;
-  if(id){Object.assign(empById(id),data);}else{S.employees.push({id:uid(),...data});}
-  $('emp-form').classList.add('hidden'); refresh(); toast(t('saved'));
+  if(!data.name)throw new Error('Nama karyawan wajib diisi');
+  let id=$('f-id').value;
+  const existing=id?empById(id):null;
+  if(existing)Object.assign(existing,data);
+  else{id=uid();S.employees.push({id,...data});$('f-id').value=id;}
+  refresh();
+  if(serverMode&&serverCompany){
+    if(isMyEmployee(empById(id))&&!isServerAdmin()){
+      await api('update_my_employee',{company_id:serverCompany.id,employee:data});
+    }else{
+      // Tunggu sinkronisasi agar baris karyawan ada di server sebelum
+      // link undangan digenerate untuk karyawan ini.
+      clearTimeout(syncTimer);
+      await api('sync_state',{company_id:serverCompany.id,known:knownServerIds,state:{
+        company:S.company,color:S.color,divisions:S.divisions,employees:S.employees,
+        tasks:S.tasks,announcements:S.announcements,decor:S.decor}});
+      knownServerIds={divisions:S.divisions.map(d=>d.id),employees:S.employees.map(e=>e.id),
+        tasks:S.tasks.map(x=>x.id),announcements:S.announcements.map(a=>a.id)};
+    }
+  }
+  return id;
+}
+$('emp-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  try{await saveEmpFromForm();$('emp-form').classList.add('hidden');toast(t('saved'));}
+  catch(e){toast('Gagal: '+e.message);}
 });
+let lastInviteLink='';
+async function generateEmployeeInvite(empId){
+  if(!(serverMode&&serverCompany&&isServerAdmin()))
+    throw new Error('Link undangan hanya dibuat HO/admin saat terhubung server');
+  const emp=empById(empId);if(!emp)throw new Error('Karyawan tidak ditemukan');
+  if(emp.bound)throw new Error('Karyawan ini sudah terhubung ke akunnya');
+  const d=await api('create_invite',{company_id:serverCompany.id,
+    employee_client_key:empId});
+  lastInviteLink=VO_CONFIG.telegramBotUsername
+    ?'https://t.me/'+VO_CONFIG.telegramBotUsername+'?startapp=invite_'+d.invite_code
+    :d.invite_code;
+  return lastInviteLink;
+}
+$('btn-emp-invite').onclick=async()=>{
+  try{
+    const id=await saveEmpFromForm();
+    const link=await generateEmployeeInvite(id);
+    $('emp-invite-out').textContent='Link undangan untuk '+empById(id).name+
+      ' (sekali pakai, berlaku 1x24 jam): '+link;
+    $('btn-copy-invite').classList.remove('hidden');
+    toast('Link undangan dibuat');
+  }catch(e){toast('Gagal: '+e.message);}
+};
+$('btn-copy-invite').onclick=async()=>{
+  try{await navigator.clipboard.writeText(lastInviteLink);toast('Link undangan disalin');}
+  catch(e){toast('Salin manual link di atas');}
+};
 function openDivForm(d){
   $('div-form').classList.remove('hidden'); $('emp-form').classList.add('hidden');
   $('div-form-title').textContent=d?t('editDivT'):t('addDivT');
@@ -1638,6 +1794,13 @@ document.addEventListener('click',e=>{
   let el;
   if(el=q('[data-emp-view]'))openDetail(el.dataset.empView);
   else if(el=q('[data-emp-edit]'))openEmpForm(empById(el.dataset.empEdit));
+  else if(el=q('[data-emp-invite]')){const emp=empById(el.dataset.empInvite);
+    generateEmployeeInvite(el.dataset.empInvite).then(link=>{
+      showTab('karyawan');openEmpForm(emp);
+      $('emp-invite-out').textContent='Link undangan untuk '+emp.name+
+        ' (sekali pakai, berlaku 1x24 jam): '+link;
+      $('btn-copy-invite').classList.remove('hidden');toast('Link undangan dibuat');
+    }).catch(err=>toast('Gagal: '+err.message));}
   else if(el=q('[data-emp-del]')){if(confirm(t('confirmDel'))){S.employees=S.employees.filter(x=>x.id!==el.dataset.empDel);refresh();}}
   else if(el=q('[data-div-edit]'))openDivForm(S.divisions.find(d=>d.id===el.dataset.divEdit));
   else if(el=q('[data-div-del]')){
@@ -1706,7 +1869,7 @@ $('chat-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
   // Mode server: pengirim adalah akun Telegram sendiri (tidak bisa menyamar
   // sebagai karyawan lain); demo lokal bebas memilih pengirim.
-  const mine=(serverMode&&serverMe)?empById('emp-'+serverMe.member_id):null;
+  const mine=myEmployee();
   const sender=mine||empById($('chat-sender').value); const text=$('chat-text').value.trim();
   if(!sender||!text)return;
   let mentionId=$('chat-mention').value;
@@ -2312,12 +2475,12 @@ function renderServerPanel(){
         '<div class="card"><div class="row"><span class="grow">'+esc(m.display_name||m.telegram_username||m.telegram_id)+'</span>'+
         '<button class="small primary" data-approve="'+esc(m.id)+'">Setujui</button>'+
         '<button class="small danger" data-reject="'+esc(m.id)+'">Tolak</button></div></div>').join(''):'';
-    $('srv-invite-btn').style.display=isAdmin?'':'none';
+    $('srv-invite-btn').style.display='none'; // undangan kini per karyawan
     $('srv-backup-btn').style.display=isAdmin?'':'none';
   }else{
     $('server-create').classList.toggle('hidden',serverState!=='needs_company');
     $('server-company').classList.add('hidden');
-    if(serverState==='needs_company')st.textContent='Buat perusahaan baru atau masuk dengan kode undangan.';
+    if(serverState==='needs_company')st.textContent='Buat perusahaan baru. Karyawan masuk lewat link undangan dari HO/admin.';
     else if(serverState==='pending')st.textContent=serverStatusText;
     else if(serverState==='error')st.textContent=serverStatusText;
     else if(serverState==='local')st.textContent='Mode demo lokal. Buka lewat bot Telegram untuk masuk ke server perusahaan.';
@@ -2415,7 +2578,7 @@ async function serverBootstrap(extra={}){
     // Undangan sudah diproses server (pending/terhubung/ditolak sebagai
     // bukan anggota): jangan kirim ulang saat Coba Lagi (B5).
     if(inviteFromStart||extra.invite_code)inviteStartConsumed=true;
-    if(data.needs_company){setServerState('needs_company','Kamu belum punya perusahaan. Buat perusahaan baru atau masuk dengan kode undangan.');return;}
+    if(data.needs_company){setServerState('needs_company','Kamu belum punya perusahaan. Buat perusahaan baru. Karyawan masuk lewat link undangan dari HO/admin.');return;}
     if(data.pending){setServerState('pending','Menunggu persetujuan HO/admin '+((data.company&&data.company.name)||'perusahaan')+'.');return;}
     serverState='connected';serverStatusText='Terhubung ke server.';
     serverMode=true;applyServerData(data);renderServerPanel();toast('Terhubung ke '+serverCompany.name);
@@ -2432,8 +2595,6 @@ async function createCompanyFrom(name){
 }
 $('srv-create-btn').onclick=()=>createCompanyFrom($('srv-company-name').value);
 $('gate-create-btn').onclick=()=>createCompanyFrom($('gate-company-name').value);
-$('srv-join-btn').onclick=()=>serverBootstrap({invite_code:$('srv-invite-code').value.trim()});
-$('gate-join-btn').onclick=()=>serverBootstrap({invite_code:$('gate-invite-code').value.trim()});
 $('gate-retry-btn').onclick=()=>serverBootstrap();
 $('att-refresh').onclick=loadAttendanceRecords;
 $('att-days').addEventListener('change',loadAttendanceRecords);
@@ -2467,10 +2628,10 @@ $('server-panel').addEventListener('click',async e=>{
 renderAll(); buildOffice(); resize(); animate();
 serverBootstrap();
 window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},
-  openDetail,showTab,renderAi,renderMeeting,renderStage4,sanitizeForClient,canManageStage4,validateMeetingUrl,normalizeMeetingLinks,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},get webglOk(){return webglOk;},get knownServerIds(){return knownServerIds;},esc,
+  openDetail,showTab,renderAi,renderMeeting,renderStage4,myEmployee,isMyEmployee,generateEmployeeInvite,saveEmpFromForm,openEmpForm,sanitizeForClient,canManageStage4,validateMeetingUrl,normalizeMeetingLinks,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},get webglOk(){return webglOk;},get knownServerIds(){return knownServerIds;},esc,
   doClock,renderDashboardAttendance,get clockBusy(){return clockBusy;},
-  setServerRoleForTest(role){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
-    serverMe={role,status:'active'};renderAll();},
+  setServerRoleForTest(role,employeeClientKey){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
+    serverMe={role,status:'active',member_id:'test-member',employee_client_key:employeeClientKey||''};renderAll();},
   setAttendanceForTest(a){serverAttendance=a;renderServerPanel();},
   renderAttendanceRecords,loadAttendanceRecords,loadChatHistory,
   setAttendanceRecordsForTest(r){attendanceRecords=r;renderAttendanceRecords();},
