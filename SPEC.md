@@ -1,0 +1,67 @@
+# Virtual Office — Spesifikasi (belum final, jangan dibangun dulu)
+
+Dicatat 10 Des 2026 dari tanya-jawab satu per satu dengan Martin. Martin menegaskan belum selesai dan jangan dibuat dulu.
+
+- Template baru terpisah, bukan mengembangkan Kantor Virtual SIEZTA PETTY.
+- Nama: Virtual Office.
+- Untuk perusahaan umum; konsep work from home: perusahaan punya kantor virtual, karyawan sungguhan datang/masuk secara online.
+- Agent AI dilupakan dulu; fokus karyawan sungguhan.
+- Tampilan 3D, avatar beranimasi layaknya orang bekerja; kamera bisa digeser, diperbesar, diputar.
+- Fleksibel: satu kantor dengan divisi/ruangan yang bisa ditambah, diubah, dihapus manual sesuai kebutuhan user.
+- Isi awal: Head Office 1 orang, Marketing 3 orang, Medsos Team 3 orang; bagian lain ditambah/dikurangi manual. Perusahaan baru diberi contoh fiktif.
+- Meeting room: tab **📹 Ruang Rapat** yang mudah ditemukan berisi tombol besar Grup WA / Telegram / Zoom (aktif hanya bila link valid terisi; kosong tampil "Belum diatur HO/admin"), plus ruangan 3D bawaan **Ruang Rapat**. Link diisi manual oleh HO/admin di form tab Ruang Rapat; di mode server tersimpan per perusahaan agar semua anggota melihat link yang sama. Zoom/WhatsApp/Telegram tidak tertanam — tombol membuka link eksternal perusahaan. (Diimplementasikan lokal 11 Des 2026; belum dideploy saat catatan ini ditulis.)
+- Tata letak 3D: ruangan/divisi saling berhadapan di dua sisi lorong tengah (tidak berjejer memanjang), pintu menghadap lorong, label ruangan terbaca dari kamera awal, dan avatar berjalan lewat pintu + lorong saat chat mention.
+- Tema avatar bisa dipilih dan dikolaborasikan sesuai selera per karyawan: pet, manusia, anak kecil, monster lucu. Warna pakaian dan aksesori bisa diganti.
+- Klik avatar: kartu data + tombol hubungi WhatsApp, Telegram, email.
+- Data karyawan diisi manual oleh user: nama, jabatan, divisi, status kerja, tugas saat ini, kontak WhatsApp, username Telegram, email.
+- Server/pintu masuk di Telegram; karyawan cukup sekali diundang lewat link atau kode perusahaan, selanjutnya bisa akses tanpa undangan ulang; login otomatis dengan ID Telegram yang tetap; username hanya untuk tampilan dan tombol hubungi.
+- Karyawan baru harus disetujui Head Office (HO)/admin dulu.
+- Status karyawan bisa ditampilkan: online, sibuk, istirahat, offline.
+- Papan tugas tiap divisi.
+- Absensi masuk dan pulang.
+- Papan pengumuman perusahaan; pengumuman otomatis dibagikan ke grup Telegram perusahaan.
+- Dokumen/file bersama disimpan di Google Drive admin (link).
+- Yang boleh mengubah kantor, divisi, data karyawan hanya Head Office (HO) dan admin.
+- Siapa saja bisa memakai; data antarperusahaan tidak dicampur; tiap perusahaan punya link berbeda (multi-perusahaan terpisah).
+- Bahasa utama Indonesia; pilihan bahasa Inggris, Sunda, Jawa.
+- Warna/tema kantor bisa diganti tiap perusahaan.
+- Logo dibuat otomatis dari inisial, perusahaan bisa mengganti logo kapan saja.
+- Absensi dan tugas bisa diekspor ke Excel/PDF.
+- Notifikasi Telegram untuk tugas baru, pengumuman, persetujuan karyawan baru.
+- Cadangan data perusahaan otomatis, bisa diunduh admin.
+- Tampilan untuk HP dan komputer, dengan penyesuaian kualitas/mode ringan untuk HP lemah.
+- Panduan singkat saat pertama kali masuk.
+- Kalender perusahaan untuk jadwal meeting dan tenggat tugas.
+- Pemutar musik MP3 di dalam ruangan; musik diunggah manual dan hanya bisa diatur admin.
+- Dekorasi dan furnitur ruangan bisa diganti admin.
+- Tidak perlu papan tulis/catatan tempel; sudah ada papan pengumuman.
+- Dasbor Head Office: ringkasan kehadiran, tugas, dan aktivitas agent.
+- Riwayat aktivitas hanya bisa dilihat admin.
+- Pencarian hanya untuk tugas dan dokumen; karyawan cukup diklik avatarnya.
+- Mode terang dan gelap.
+- Chat internal umum di dalam kantor, bisa dibaca semua karyawan; menyebut karyawan tertentu membuat avatar menghampiri avatar karyawan yang diajak bicara. Pesan tampil sebagai gelembung di atas avatar.
+- Fitur inti lain yang disetujui: ganti nama/logo/warna perusahaan, panel pengaturan, simpan otomatis, ekspor-impor data template.
+- Coba yang gratis dulu; jangan duluan membahas fitur berbayar.
+- Jadwal/shift kerja diatur oleh HO/admin.
+- Berikutnya membahas fitur agent AI (konsep campuran manusia dan agent AI; agent membantu saat user offline atau bekerja saat disuruh).
+- API key ditambahkan oleh admin dan hanya admin yang bisa melihatnya; disimpan di server, tidak tampil di HP karyawan. API key AI tidak otomatis memberi akses medsos/Flow/CapCut/web lain; itu perlu login/izin akun terpisah.
+- Tugas agent AI diberikan lewat papan tugas yang sama seperti karyawan manusia. Hasil kerjanya dikirim ke papan tugas, Google Drive, dan grup Telegram. Agent bekerja otomatis terjadwal dan jadwalnya bisa disesuaikan oleh admin saja.
+- Dua ruang khusus karyawan agent AI:
+  1. Ruang Asisten AI — agent gratis (mis. Groq, OpenRouter): chat, bantu tugas teks, draf email/konten/marketing, ringkasan pengumuman/meeting, terjemahan, analisis laporan.
+  2. Ruang Operator Web — agent AI yang bisa membuka berbagai web seperti Siezta (butuh runtime agent + browser di server, bukan hanya API key). Akun web yang dibuka diatur dan disetujui admin saja.
+- Fitur agent AI (dibahas 10 Des 2026): API key ditambahkan oleh admin dan hanya admin yang bisa melihat/menggantinya; key harus disimpan di server, tidak boleh tampil di HP karyawan.
+- Yang butuh API key: chat dengan agent AI, agent membantu tugas teks, draf email/konten/marketing, ringkasan pengumuman dan hasil meeting, terjemahan, analisis laporan tugas dan absensi. Kantor 3D, absensi, papan tugas, status, meeting room, dan ekspor laporan tidak butuh API key.
+- API key AI tidak otomatis memberi akses medsos, Flow, CapCut, atau website lain; layanan itu perlu login/izin akun terpisah dan sebagian tidak punya API resmi. Agent bisa menyiapkan kontennya, posting/edit tetap perlu koneksi akun yang disetujui admin.
+- Catatan jujur yang sudah disampaikan: template file/website biasa berhenti saat user offline; agent yang tetap bekerja butuh server hidup 24 jam + API key. Platform final belum diputuskan Martin.
+
+- Head Office (HO) dan admin bisa diisi satu akun yang sama atau dua akun berbeda.
+- Pembuat perusahaan pertama otomatis menjadi HO/admin awal.
+- Karyawan yang keluar/dikeluarkan datanya diarsipkan dan tidak bisa mengakses kantor kecuali diundang ulang.
+- Link undangan berlaku 1x24 jam.
+- WhatsApp dan email karyawan bisa dilihat semua karyawan.
+- Zona waktu perusahaan diatur HO/admin.
+- Absensi cukup menggunakan kepercayaan, tanpa cek lokasi; mencatat jam karyawan menekan tombol masuk/pulang.
+- Versi gratis maksimal 10 karyawan dan 2 agent AI per perusahaan. Setiap perusahaan memasang API key AI sendiri.
+- Saat mengisi data, karyawan diberi tahu WhatsApp dan emailnya dapat dilihat semua karyawan di perusahaan yang sama.
+- Setiap karyawan memilih sendiri satu tema avatar; satu kantor boleh berisi tema berbeda-beda.
+- Tahap pembuatan: 1) demo satu perusahaan satu file HTML; 2) server banyak perusahaan + Telegram; 3) agent AI terjadwal, Ruang Asisten AI, Google Drive; 4) bahasa Sunda/Jawa, musik MP3, editor dekorasi, Ruang Operator Web terakhir.

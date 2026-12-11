@@ -95,6 +95,12 @@
   #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#17233b;color:#fff;padding:10px 16px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;z-index:70;max-width:92vw;text-align:center}
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .form-box{border:1px dashed var(--accent);border-radius:12px;padding:12px;margin-bottom:12px}
+  .meeting-links{display:grid;gap:10px;margin:14px 0}
+  .meeting-link{display:flex;align-items:center;gap:12px;text-decoration:none;color:#fff;border-radius:14px;padding:16px;font-weight:800;font-size:17px;box-shadow:var(--shadow)}
+  .meeting-link small{display:block;font-size:12.5px;font-weight:600;opacity:.92;margin-top:2px}
+  .meeting-link .meeting-icon{font-size:28px;line-height:1}
+  .meeting-wa{background:#16a34a}.meeting-tg{background:#229ed9}.meeting-zoom{background:#2563eb}
+  .meeting-link.disabled{background:#94a3b8;cursor:not-allowed;box-shadow:none}
   @media(max-width:900px){
     main{grid-template-columns:1fr;padding:10px;gap:10px}
     #stage-wrap{position:relative;top:0;min-height:0;height:47dvh}
@@ -136,6 +142,7 @@
   <aside>
     <nav class="tabs" id="tabs">
       <button data-tab="karyawan" class="active" data-i18n="tabEmp">Karyawan</button>
+      <button data-tab="rapat">📹 Ruang Rapat</button>
       <button data-tab="tugas" data-i18n="tabTask">Tugas</button>
       <button data-tab="pengumuman" data-i18n="tabAnn">Pengumuman</button>
       <button data-tab="chat" data-i18n="tabChat">Chat</button>
@@ -195,6 +202,35 @@
 
       <div id="div-list"></div>
       <div id="emp-list"></div>
+    </div>
+
+    <!-- RUANG RAPAT -->
+    <div class="tab-page" id="page-rapat">
+      <h2>📹 Ruang Rapat</h2>
+      <p class="muted">Pilih layanan rapat perusahaan. Tombol hanya aktif bila link sudah diatur HO/admin.</p>
+      <div class="meeting-links">
+        <a id="meeting-whatsapp-link" class="meeting-link meeting-wa disabled" aria-disabled="true">
+          <span class="meeting-icon">💬</span><span>WhatsApp<small id="meeting-whatsapp-status">Belum diatur HO/admin</small></span>
+        </a>
+        <a id="meeting-telegram-link" class="meeting-link meeting-tg disabled" aria-disabled="true">
+          <span class="meeting-icon">✈️</span><span>Telegram<small id="meeting-telegram-status">Belum diatur HO/admin</small></span>
+        </a>
+        <a id="meeting-zoom-link" class="meeting-link meeting-zoom disabled" aria-disabled="true">
+          <span class="meeting-icon">📹</span><span>Zoom<small id="meeting-zoom-status">Belum diatur HO/admin</small></span>
+        </a>
+      </div>
+      <form id="meeting-form" class="form-box">
+        <div style="font-weight:700">Link Rapat (HO/Admin)</div>
+        <p class="muted" id="meeting-form-note">Isi link rapat perusahaan. Kosongkan untuk menghapus link.</p>
+        <label>Link grup WhatsApp</label>
+        <input id="meeting-whatsapp-url" placeholder="https://chat.whatsapp.com/…" autocomplete="off" inputmode="url">
+        <label>Link Telegram</label>
+        <input id="meeting-telegram-url" placeholder="https://t.me/…" autocomplete="off" inputmode="url">
+        <label>Link Zoom Meeting</label>
+        <input id="meeting-zoom-url" placeholder="https://zoom.us/j/…" autocomplete="off" inputmode="url">
+        <button class="primary" type="submit" style="margin-top:12px;width:100%">Simpan Link Rapat</button>
+      </form>
+      <p class="muted" id="meeting-admin-note"></p>
     </div>
 
     <!-- TUGAS -->
@@ -507,6 +543,7 @@ function defaultState(){return {
     {id:'ho',name:'Head Office',color:'#2563eb'},
     {id:'mkt',name:'Marketing',color:'#f59e0b'},
     {id:'med',name:'Medsos Team',color:'#ec4899'},
+    {id:'meeting',name:'Ruang Rapat',color:'#0891b2'},
     {id:'ai',name:'Ruang Asisten AI',color:'#0ea5e9'},
     {id:'operator',name:'Ruang Operator Web',color:'#7c3aed'}],
   employees:[
@@ -523,7 +560,7 @@ function defaultState(){return {
     {id:uid(),title:'Laporan mingguan perusahaan',div:'ho',assignee:'Raka Pradana',status:'todo'}],
   announcements:[{id:uid(),text:'Selamat datang di kantor virtual! Rapat umum setiap Senin pukul 09.00.',at:Date.now()}],
   chat:[{id:uid(),from:'Raka Pradana',text:'Selamat pagi semua, selamat bekerja!',at:Date.now()}],
-  agentSchedules:[],agentChat:[],driveUrl:'',decor:{},musicTracks:[],operatorSites:[],operatorJobs:[]
+  agentSchedules:[],agentChat:[],driveUrl:'',meetingLinks:{whatsapp:'',telegram:'',zoom:''},decor:{},musicTracks:[],operatorSites:[],operatorJobs:[]
 };}
 function normalizeEmployees(list){(list||[]).forEach(e=>{if(e.gender!=='perempuan')e.gender='laki';e.is_agent=!!e.is_agent;e.agent_kind=e.agent_kind==='operator'?'operator':'assistant';if(e.is_agent)e.div=e.agent_kind==='operator'?'operator':'ai';});return list;}
 const SECRET_RE=/(api[_-]?key|secret|token|password|ciphertext)/i;
@@ -532,8 +569,37 @@ function sanitizeForClient(v){
   if(v&&typeof v==='object'){const o={};for(const[k,val]of Object.entries(v))if(!SECRET_RE.test(k))o[k]=sanitizeForClient(val);return o;}
   return v;
 }
+const MEETING_HOSTS={
+  whatsapp:['chat.whatsapp.com','wa.me','api.whatsapp.com'],
+  telegram:['t.me','telegram.me']};
+function validateMeetingUrl(kind,value){
+  const raw=String(value??'').trim();
+  if(!raw)return '';
+  if(raw.length>2048)throw new Error('Link rapat terlalu panjang');
+  let u;try{u=new URL(raw);}catch(e){throw new Error('Link '+kind+' tidak valid');}
+  const host=u.hostname.toLowerCase();
+  const hostOk=kind==='zoom'
+    ?(host==='zoom.us'||host.endsWith('.zoom.us'))
+    :(MEETING_HOSTS[kind]||[]).includes(host);
+  if(u.protocol!=='https:'||u.username||u.password||u.port||!hostOk)
+    throw new Error('Link '+kind+' harus https dari domain resmi '+kind);
+  return u.toString();
+}
+function normalizeMeetingLinks(input){
+  const src=(input&&typeof input==='object')?input:{};
+  const out={whatsapp:'',telegram:'',zoom:''};
+  for(const kind of Object.keys(out)){
+    try{out[kind]=validateMeetingUrl(kind,src[kind]);}catch(e){out[kind]='';}
+  }
+  return out;
+}
 function normalizeState(){
   if(!Array.isArray(S.divisions))S.divisions=defaultState().divisions;
+  if(!S.divisions.some(d=>d.id==='meeting')){
+    const meeting={id:'meeting',name:'Ruang Rapat',color:'#0891b2'};
+    const special=S.divisions.findIndex(d=>d.id==='ai'||d.id==='operator');
+    if(special>=0)S.divisions.splice(special,0,meeting);else S.divisions.push(meeting);
+  }
   if(!S.divisions.some(d=>d.id==='ai'))S.divisions.push({id:'ai',name:'Ruang Asisten AI',color:'#0ea5e9'});
   if(!S.divisions.some(d=>d.id==='operator'))S.divisions.push({id:'operator',name:'Ruang Operator Web',color:'#7c3aed'});
   if(!S.decor||typeof S.decor!=='object')S.decor={};
@@ -544,6 +610,7 @@ function normalizeState(){
   if(!Array.isArray(S.agentSchedules))S.agentSchedules=[];
   if(!Array.isArray(S.agentChat))S.agentChat=[];
   if(typeof S.driveUrl!=='string')S.driveUrl='';
+  S.meetingLinks=normalizeMeetingLinks(S.meetingLinks);
   normalizeEmployees(S.employees);
 }
 let S;
@@ -585,17 +652,22 @@ const camera=new THREE.PerspectiveCamera(46,1,.1,200);
 camera.position.set(0,15,21);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.target.set(0,1.2,0); controls.enableDamping=true; controls.dampingFactor=.08;
-controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=85;
+controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=110;
 let userMovedCam=false; controls.addEventListener("start",()=>userMovedCam=true);
 function fitCamera(){ if(userMovedCam)return; const a=(wrap.clientWidth||800)/(wrap.clientHeight||500);
-  const rooms=Math.max(3,(S.divisions||[]).length);
-  const d=Math.min(86,Math.max(22,(rooms*10.5)/a));
-  camera.position.set(0,d*0.56,d*0.86); controls.target.set(0,0.9,-0.7); }
+  const rooms=Math.max(1,(S.divisions||[]).length);
+  const pairs=Math.ceil(rooms/2);
+  const layoutW=pairs*7.3, layoutD=18.2;
+  const tanHalf=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+  const fitW=(layoutW/2+1.2+layoutD*.20)/(tanHalf*Math.max(a,.35));
+  const fitD=(layoutD*.78+5)/(2*tanHalf);
+  const d=Math.min(95,Math.max(25,fitW,fitD));
+  camera.position.set(0,d*0.74,d*0.67); controls.target.set(0,0.7,0); }
 scene.add(new THREE.HemisphereLight(0xffffff,0xbcd3f5,1.2));
 const sun=new THREE.DirectionalLight(0xffffff,1.6);
 sun.position.set(8,16,10); sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);
-sun.shadow.camera.left=-18;sun.shadow.camera.right=18;sun.shadow.camera.top=18;sun.shadow.camera.bottom=-18;
+sun.shadow.camera.left=-18;sun.shadow.camera.right=18;sun.shadow.camera.top=18;sun.shadow.camera.bottom=-18;sun.position.set(10,20,12);
 scene.add(sun);
 const fill=new THREE.DirectionalLight(0xdbeafe,.45); fill.position.set(-10,8,-6); scene.add(fill);
 
@@ -780,8 +852,9 @@ function roomSign(text,colorHex){
   while(c.measureText(text).width>920&&size>40);
   c.fillStyle='#ffffff'; c.fillText(text,512,118);
   const tex=new THREE.CanvasTexture(cv); tex.anisotropy=8;
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(4.1,.9),
-    new THREE.MeshBasicMaterial({map:tex,transparent:true}));
+  const m=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:tex,transparent:true,depthTest:false}));
+  m.scale.set(4.1,.9,1); m.renderOrder=12;
   return m;
 }
 function buildShelf(accent){
@@ -824,44 +897,64 @@ function buildOffice(){
   office=new THREE.Group(); scene.add(office);
   const dark=S.dark, accent=new THREE.Color(S.color);
   scene.background=new THREE.Color(dark?0x101c33:0xeaf2fb);
-  scene.fog=new THREE.Fog(dark?0x101c33:0xeaf2fb,60,130);
+  scene.fog=new THREE.Fog(dark?0x101c33:0xeaf2fb,75,150);
+  const divs=S.divisions.length?S.divisions:[{id:'x',name:'-',color:S.color}];
+  const ROOM_W=7.3, ROOM_BACK=-5.0, ROOM_FRONT=2.4, WALL_H=2.45;
+  // Denah berhadapan: divisi berpasangan di kiri-kanan lorong tengah.
+  // Indeks genap = sisi belakang (pintu menghadap +Z ke lorong),
+  // indeks ganjil = sisi depan diputar 180° (pintu menghadap -Z ke lorong).
+  const pairs=Math.ceil(divs.length/2);
+  const totalW=pairs*ROOM_W, layoutD=18.2;
+  const sceneW=Math.max(30,totalW+6), sceneD=layoutD+7;
   // floor
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(46,30),mat(dark?0x1b2a47:0xf3f7fd,.95));
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(sceneW,sceneD),mat(dark?0x1b2a47:0xf3f7fd,.95));
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; office.add(floor);
-  const grid=new THREE.GridHelper(44,44,dark?0x2a3a5f:0xd7e3f4,dark?0x22345a:0xe4edf9);
+  const grid=new THREE.GridHelper(Math.max(sceneW,sceneD),Math.round(Math.max(sceneW,sceneD)),dark?0x2a3a5f:0xd7e3f4,dark?0x22345a:0xe4edf9);
   grid.position.y=.01; office.add(grid);
-  // back wall with windows
-  const wall=box(46,7,.3,dark?0x16263f:0xf8fbff,0,3.5,-7.4,.95); wall.castShadow=false;
+  // dinding latar jauh di belakang sisi utara + jendela
+  const wall=box(sceneW,7,.3,dark?0x16263f:0xf8fbff,0,3.5,-10.6,.95); wall.castShadow=false;
   if(!dark){wall.material.emissive=new THREE.Color(0xe8f1fc);wall.material.emissiveIntensity=.55;} office.add(wall);
-  for(let i=-3;i<=3;i++){
-    const win=box(4.6,3.4,.1,dark?0x1d3a5f:0xcfe8ff,i*6.2,4.1,-7.2,.25);
+  const windowCount=Math.max(3,Math.floor(sceneW/6.2));
+  for(let i=-Math.floor(windowCount/2);i<=Math.floor(windowCount/2);i++){
+    const win=box(4.6,3.4,.1,dark?0x1d3a5f:0xcfe8ff,i*6.2,4.1,-10.4,.25);
     win.material.emissive=new THREE.Color(dark?0x12365e:0x9fd4ff); win.material.emissiveIntensity=dark?.5:.65;
     win.castShadow=false; office.add(win);
-    office.add(box(4.8,.14,.14,0xffffff,i*6.2,5.85,-7.18));
-    office.add(box(.14,3.5,.14,0xffffff,i*6.2,4.1,-7.18));
+    office.add(box(4.8,.14,.14,0xffffff,i*6.2,5.85,-10.38));
+    office.add(box(.14,3.5,.14,0xffffff,i*6.2,4.1,-10.38));
   }
   // company sign
   const sign=textSprite(S.company,{size:52,bg:'#'+accent.getHexString(),fg:'#ffffff'});
-  sign.scale.multiplyScalar(2.6); sign.position.set(0,6.7,-7.0); office.add(sign);
+  sign.scale.multiplyScalar(2.6); sign.position.set(0,6.7,-10.2); office.add(sign);
 
-  const divs=S.divisions.length?S.divisions:[{id:'x',name:'-',color:S.color}];
-  const ROOM_W=7.3, ROOM_BACK=-5.0, ROOM_FRONT=2.4, WALL_H=2.45;
-  const totalW=divs.length*ROOM_W;
-  // corridor floor in front of the rooms
-  const corridor=box(totalW+.6,.07,3.4,dark?0x24365a:0xe2ecfa,0,.035,ROOM_FRONT+1.7,.95);
+  // lorong tengah di antara dua baris ruangan yang saling berhadapan
+  const corridor=box(totalW+.8,.07,3.4,dark?0x24365a:0xe2ecfa,0,.035,0,.95);
   corridor.castShadow=false; office.add(corridor);
-  const corridorTrim=box(totalW+.6,.09,.16,accent.getHex(),0,.05,ROOM_FRONT+3.36,.7);
-  corridorTrim.castShadow=false; office.add(corridorTrim);
+  [-1.68,1.68].forEach(z=>{
+    const trim=box(totalW+.8,.09,.16,accent.getHex(),0,.05,z,.7);
+    trim.castShadow=false; office.add(trim);
+  });
+  for(let x=-totalW/2+1.2;x<totalW/2;x+=2.4){
+    const dash=box(1.15,.085,.14,dark?0x3b82f6:0xffffff,x,.045,0,.8);
+    dash.castShadow=false; office.add(dash);
+  }
 
   divs.forEach((div,di)=>{
-    const cx=(di-(divs.length-1)/2)*ROOM_W;
+    const colIndex=Math.floor(di/2), frontSide=di%2===1;
+    const roomX=(colIndex-(pairs-1)/2)*ROOM_W;
+    const cx=0; // semua geometri ruangan dibangun dalam koordinat lokal
     const decor=(S.decor&&S.decor[div.id])||{preset:'standar',wall:'',accent:''};
     const dc=new THREE.Color(decor.accent||div.color||S.color);
     const dcHex='#'+dc.getHexString();
     const wallC=decor.wall?new THREE.Color(decor.wall).getHex():(dark?0x1d2c4a:0xf6f9ff);
     const glassMat=new THREE.MeshStandardMaterial({color:dark?0x2b4a73:0xbfe0f7,roughness:.15,
       metalness:.05,transparent:true,opacity:dark?.45:.38});
-    const room=new THREE.Group(); office.add(room);
+    const room=new THREE.Group();
+    room.position.set(roomX,0,frontSide?4.1:-4.1);
+    room.rotation.y=frontSide?Math.PI:0;
+    office.add(room);
+    // Titik lokal ruangan -> dunia (untuk avatar/jalur jalan).
+    const toWorld=(x,z)=>new THREE.Vector3(
+      roomX+(frontSide?-x:x),0,(frontSide?4.1:-4.1)+(frontSide?-z:z));
 
     // distinct room floor (tinted per division) + rug
     const floorTint=dc.clone().lerp(new THREE.Color(dark?0x141f36:0xffffff),dark?.72:.80);
@@ -951,6 +1044,21 @@ function buildOffice(){
         room.add(cyl(.012,.012,.55,0x94a3b8,cx-2.4+i*1.2,2.62,ROOM_BACK+.75));
       });
     }
+    if(div.id==='meeting'){
+      const screen=box(3.1,1.55,.07,0x164e63,cx,2.05,ROOM_BACK+.16,.35); room.add(screen);
+      const glow=box(2.9,1.36,.03,0x67e8f9,cx,2.05,ROOM_BACK+.21,.2);
+      glow.material.emissive=new THREE.Color(0x0891b2); glow.material.emissiveIntensity=.55;
+      room.add(glow);
+      const table=box(3.9,.14,1.45,0xffffff,cx,.78,-1.35,.5); room.add(table);
+      room.add(box(3.9,.08,1.45,dc.getHex(),cx,.69,-1.35,.5));
+      [-1.65,1.65].forEach(off=>room.add(box(.14,.68,1.1,0x64748b,cx+off,.34,-1.35,.5)));
+      [-1.35,0,1.35].forEach(off=>{
+        [-2.35,-.35].forEach(z=>{
+          room.add(box(.62,.09,.58,dc.getHex(),cx+off,.5,z,.65));
+          room.add(cyl(.045,.045,.48,0x64748b,cx+off,.25,z));
+        });
+      });
+    }
     if(div.id==='operator'){
       // Layar besar Operator Web di dinding belakang.
       const screen=box(2.6,1.35,.07,0x1f2937,cx-.4,2.0,ROOM_BACK+.16,.35); room.add(screen);
@@ -962,15 +1070,17 @@ function buildOffice(){
     const shade=cone(.30,.42,0xfde68a,cx+3.25,1.82,-2.2); shade.rotation.x=Math.PI;
     shade.material.emissive=new THREE.Color(0xf59e0b); shade.material.emissiveIntensity=.35; room.add(shade);
 
-    const doorIn=new THREE.Vector3(cx,0,ROOM_FRONT-.85);
-    const doorOut=new THREE.Vector3(cx,0,ROOM_FRONT+1.55);
+    const doorIn=toWorld(0,ROOM_FRONT-.85);
+    const doorOut=toWorld(0,ROOM_FRONT+1.15);
     const emps=S.employees.filter(e=>e.div===div.id);
     emps.forEach((emp,i)=>{
       const col=i%3, row=Math.floor(i/3);
       const x=cx+(col-1)*2.2, z=-2.55+row*2.45;
       const desk=buildDesk(dc.getHex()); desk.position.set(x,0,z); room.add(desk);
       const av=buildAvatar(emp);
-      av.group.position.set(x,0,z-.95);
+      const home=toWorld(x,z-.95);
+      av.group.position.copy(home);
+      av.group.rotation.y=frontSide?Math.PI:0;
       av.group.traverse(o=>{o.userData.empId=emp.id;});
       // Kotak ketuk tak terlihat yang besar mengelilingi avatar + label nama,
       // supaya mudah diketuk di HP walau avatar tertutup meja/monitor.
@@ -981,18 +1091,19 @@ function buildOffice(){
       hitBox.castShadow=false; hitBox.receiveShadow=false;
       hitBox.userData.empId=emp.id; hitBox.userData.isAvatarHitBox=true;
       av.group.add(hitBox);
-      room.add(av.group);
+      office.add(av.group); // avatar hidup di koordinat dunia agar jalur lorong sederhana
       const nameTag=textSprite(emp.name,{size:42}); nameTag.scale.multiplyScalar(1.45);
       nameTag.position.set(0,2.62,0); nameTag.userData.empId=emp.id; av.group.add(nameTag);
       const statusColor={online:0x22c55e,sibuk:0xef4444,istirahat:0xf59e0b,offline:0x94a3b8}[emp.status]||0x94a3b8;
       const dot=ball(.09,statusColor,.78,2.50,0); dot.castShadow=false; dot.userData.empId=emp.id; av.group.add(dot);
-      actors.set(emp.id,{emp,...av,home:new THREE.Vector3(x,0,z-.95),mode:'work',
+      actors.set(emp.id,{emp,...av,home,homeRot:frontSide?Math.PI:0,
+        faceDirZ:frontSide?-1:1,mode:'work',
         phase:Math.random()*Math.PI*2,bubble:null,bubbleUntil:0,waitUntil:0,target:null,path:null,
-        doorIn,doorOut});
+        doorIn,doorOut,visitDiv:null,visitDoorIn:null,visitDoorOut:null});
     });
   });
   // spare plants front corners
-  [[-11.6,4.9],[11.6,4.9],[-11.6,-4.5],[11.6,-4.5]].forEach(([x,z])=>{const p=buildPlant(1.15);p.position.set(x,0,z);office.add(p);});
+  [[-totalW/2-.9,9.6],[totalW/2+.9,9.6],[-totalW/2-.9,-9.6],[totalW/2+.9,-9.6],[-totalW/2-.9,0],[totalW/2+.9,0]].forEach(([x,z])=>{const p=buildPlant(1.15);p.position.set(x,0,z);office.add(p);});
   applyQuality();
 }
 function applyQuality(){
@@ -1038,15 +1149,23 @@ function animate(){
     }else if(a.mode==='wait'){
       a.group.position.y=0;
       if(t>a.waitUntil){
-        const p=a.group.position;
-        const sameRoom=Math.abs(p.x-a.home.x)<3.6&&p.z<2.4;
-        a.path=sameRoom?[a.home.clone()]
-          :[a.doorOut.clone(),a.doorIn.clone(),a.home.clone()];
-        a.target=a.path.shift(); a.mode='walk'; a.faceY=0;
+        if(a.visitDiv&&a.visitDiv!==a.emp.div&&a.visitDoorIn&&a.visitDoorOut){
+          // Keluar lewat pintu ruangan tujuan, menyusuri lorong tengah
+          // (z=0), lalu masuk lewat pintu ruangan sendiri.
+          a.path=[a.visitDoorIn.clone(),a.visitDoorOut.clone(),
+            new THREE.Vector3(a.visitDoorOut.x,0,0),
+            new THREE.Vector3(a.doorOut.x,0,0),
+            a.doorOut.clone(),a.doorIn.clone(),a.home.clone()];
+        }else a.path=[a.home.clone()];
+        a.visitDiv=null;a.visitDoorIn=null;a.visitDoorOut=null;
+        a.target=a.path.shift(); a.mode='walk'; a.faceY=a.homeRot||0;
       }
     }else{
       a.group.position.y=0;
-      if(Math.abs(a.group.rotation.y)>.01)a.group.rotation.y*=.85;
+      const homeRot=a.homeRot||0;
+      let diff=homeRot-a.group.rotation.y;
+      diff=Math.atan2(Math.sin(diff),Math.cos(diff));
+      if(Math.abs(diff)>.01)a.group.rotation.y+=diff*.15;
     }
     if(a.bubble&&t>a.bubbleUntil){a.group.remove(a.bubble);a.bubble=null;}
   });
@@ -1151,7 +1270,7 @@ function renderEmployees(){
     return `<div class="card"><div class="row"><span class="dot" style="background:${esc(d.color)}"></span>
       <span class="title grow">${esc(d.name)}</span><span class="muted">${n}</span>
       <button class="small" data-div-edit="${d.id}">${t('edit')}</button>
-      <button class="small danger" data-div-del="${d.id}">${t('del')}</button></div></div>`;
+      ${['meeting','ai','operator'].includes(d.id)?'':`<button class="small danger" data-div-del="${d.id}">${t('del')}</button>`}</div></div>`;
   }).join('');
   $('emp-list').innerHTML=S.employees.map(e=>`
     <div class="card"><div class="emp-head">
@@ -1200,6 +1319,62 @@ const operatorAgents=()=>S.employees.filter(e=>e.is_agent&&e.agent_kind==='opera
 const allAgents=()=>S.employees.filter(e=>e.is_agent);
 const canManageStage4=()=>!serverMode||isServerAdmin();
 const isServerAdmin=()=>serverMode&&serverMe&&(serverMe.role==='ho'||serverMe.role==='admin');
+const canManageMeeting=()=>!serverMode||isServerAdmin();
+function currentMeetingLinks(){
+  if(serverMode&&serverCompany)return normalizeMeetingLinks({
+    whatsapp:serverCompany.meeting_whatsapp_url,
+    telegram:serverCompany.meeting_telegram_url,
+    zoom:serverCompany.meeting_zoom_url});
+  if(serverMode)return {whatsapp:'',telegram:'',zoom:''};
+  return normalizeMeetingLinks(S.meetingLinks);
+}
+function renderMeeting(){
+  const links=currentMeetingLinks();
+  const labels={whatsapp:'WhatsApp',telegram:'Telegram',zoom:'Zoom'};
+  for(const kind of Object.keys(labels)){
+    const link=$('meeting-'+kind+'-link'), status=$('meeting-'+kind+'-status');
+    const url=links[kind];
+    link.classList.toggle('disabled',!url);
+    link.setAttribute('aria-disabled',url?'false':'true');
+    if(url){link.href=url;link.target='_blank';link.rel='noopener';
+      status.textContent='Ketuk untuk membuka '+labels[kind];}
+    else{link.removeAttribute('href');link.removeAttribute('target');
+      status.textContent='Belum diatur HO/admin';}
+    const input=$('meeting-'+kind+'-url');
+    if(document.activeElement!==input)input.value=url;
+  }
+  const admin=canManageMeeting();
+  $('meeting-form').classList.toggle('hidden',!admin);
+  $('meeting-admin-note').textContent=admin?''
+    :'Link rapat hanya bisa diubah HO/admin. Kamu tetap bisa membuka tombol yang sudah aktif.';
+  $('meeting-form-note').textContent=serverMode
+    ?'Link tersimpan di server perusahaan dan terlihat sama oleh semua anggota. Kosongkan untuk menghapus link.'
+    :'Mode demo lokal: link tersimpan di perangkat ini. Kosongkan untuk menghapus link.';
+}
+$('meeting-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  try{
+    if(!canManageMeeting())throw new Error('Hanya HO/admin yang bisa mengatur link rapat');
+    const links={
+      whatsapp:validateMeetingUrl('whatsapp',$('meeting-whatsapp-url').value),
+      telegram:validateMeetingUrl('telegram',$('meeting-telegram-url').value),
+      zoom:validateMeetingUrl('zoom',$('meeting-zoom-url').value)};
+    if(serverMode){
+      if(!serverCompany)throw new Error('Perusahaan server belum terhubung');
+      const d=await api('save_meeting_links',{company_id:serverCompany.id,
+        meeting_whatsapp_url:links.whatsapp,
+        meeting_telegram_url:links.telegram,
+        meeting_zoom_url:links.zoom});
+      serverCompany.meeting_whatsapp_url=d.meeting_whatsapp_url;
+      serverCompany.meeting_telegram_url=d.meeting_telegram_url;
+      serverCompany.meeting_zoom_url=d.meeting_zoom_url;
+      S.meetingLinks=normalizeMeetingLinks({
+        whatsapp:d.meeting_whatsapp_url,telegram:d.meeting_telegram_url,
+        zoom:d.meeting_zoom_url});
+    }else S.meetingLinks=links;
+    save();renderMeeting();toast('Link rapat tersimpan');
+  }catch(e){toast('Gagal: '+e.message);}
+});
 function renderAi(){
   const list=agents();
   $('agent-list').innerHTML=list.map(e=>`
@@ -1265,7 +1440,7 @@ function renderSettings(){
   $('set-quality').value=S.quality; $('set-lang').value=S.lang;
   $('swatches').innerHTML=PRESETS.map(c=>`<button type="button" class="swatch ${c===S.color?'sel':''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
 }
-function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderTasks();renderAnn();renderChat();renderAi();renderStage4();renderSettings();}
+function renderAll(){applyLang();renderServerPanel();if(typeof fsLabel==='function')fsLabel();renderHeader();renderEmployees();renderMeeting();renderTasks();renderAnn();renderChat();renderAi();renderStage4();renderSettings();}
 function refresh(rebuild=true){save();renderAll();if(rebuild)buildOffice();}
 
 /* detail sheet */
@@ -1359,6 +1534,7 @@ document.addEventListener('click',e=>{
   else if(el=q('[data-emp-del]')){if(confirm(t('confirmDel'))){S.employees=S.employees.filter(x=>x.id!==el.dataset.empDel);refresh();}}
   else if(el=q('[data-div-edit]'))openDivForm(S.divisions.find(d=>d.id===el.dataset.divEdit));
   else if(el=q('[data-div-del]')){
+    if(['meeting','ai','operator'].includes(el.dataset.divDel)){toast('Ruangan bawaan tidak bisa dihapus');return;}
     if(S.employees.some(x=>x.div===el.dataset.divDel)){toast(t('divHasEmp'));return;}
     if(confirm(t('confirmDel'))){S.divisions=S.divisions.filter(d=>d.id!==el.dataset.divDel);
       S.tasks=S.tasks.filter(x=>x.div!==el.dataset.divDel);refresh();}
@@ -1436,13 +1612,20 @@ $('chat-form').addEventListener('submit',ev=>{
     if(mentionId&&mentionId!==sender.id){
       const target=actors.get(mentionId);
       if(target){
-        const tp=target.group.position;
-        const dest=new THREE.Vector3(tp.x+(a.home.x>=tp.x?1.35:-1.35),0,tp.z+.55);
+        const tp=target.home;
+        const dest=new THREE.Vector3(
+          tp.x+(a.home.x>=tp.x?1.35:-1.35),0,tp.z+(target.faceDirZ||1)*.55);
         const sameRoom=sender.div===target.emp.div;
+        a.visitDiv=target.emp.div;
+        a.visitDoorIn=target.doorIn.clone();
+        a.visitDoorOut=target.doorOut.clone();
         a.path=sameRoom?[dest]
-          :[a.doorIn.clone(),a.doorOut.clone(),target.doorOut.clone(),target.doorIn.clone(),dest];
+          :[a.doorIn.clone(),a.doorOut.clone(),
+             new THREE.Vector3(a.doorOut.x,0,0),
+             new THREE.Vector3(target.doorOut.x,0,0),
+             target.doorOut.clone(),target.doorIn.clone(),dest];
         a.target=a.path.shift();
-        a.faceY=a.home.x>=tp.x?-Math.PI/2:Math.PI/2;
+        a.faceY=Math.atan2(tp.x-dest.x,tp.z-dest.z);
         a.mode='walk';
       }
     }
@@ -1940,7 +2123,11 @@ function applyServerData(data){
       agentChat:S.agentChat,agentSchedules:S.agentSchedules,
       musicTracks:S.musicTracks,operatorSites:S.operatorSites,
       operatorJobs:S.operatorJobs,
-      driveUrl:(data.company&&data.company.google_drive_url)||''};
+      driveUrl:(data.company&&data.company.google_drive_url)||'',
+      meetingLinks:normalizeMeetingLinks({
+        whatsapp:data.company&&data.company.meeting_whatsapp_url,
+        telegram:data.company&&data.company.meeting_telegram_url,
+        zoom:data.company&&data.company.meeting_zoom_url})};
     S=Object.assign(defaultState(),sanitizeForClient(data.state),keep); normalizeState();
     save();renderAll();buildOffice();
   }finally{applyingServer=false;}
@@ -2118,7 +2305,7 @@ $('server-panel').addEventListener('click',async e=>{
 renderAll(); buildOffice(); resize(); animate();
 serverBootstrap();
 window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},
-  openDetail,showTab,renderAi,renderStage4,sanitizeForClient,canManageStage4,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},
+  openDetail,showTab,renderAi,renderMeeting,renderStage4,sanitizeForClient,canManageStage4,validateMeetingUrl,normalizeMeetingLinks,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},
   setServerRoleForTest(role){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
     serverMe={role,status:'active'};renderAll();},
   clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;renderAll();}};
