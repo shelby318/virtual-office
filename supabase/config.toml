@@ -1,0 +1,4 @@
+project_id = "zmtnggwlcegnxfpqpsua"
+
+[functions.virtual-office-api]
+verify_jwt = false
