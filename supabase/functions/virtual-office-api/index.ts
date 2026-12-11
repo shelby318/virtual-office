@@ -476,7 +476,7 @@ async function companyState(company: any, me: any) {
     }).format(new Date());
   }
   const [divs, emps, tasks, anns, members, attendance, aiRow, schedules,
-    decorRows, sites, jobs, workerStatus, tracks] = await Promise.all([
+    decorRows, sites, jobs, workerStatus, tracks, chatRows] = await Promise.all([
     q("divisions", `company_id=eq.${cid}&order=sort.asc&select=*`),
     q("employees", `company_id=eq.${cid}&archived_at=is.null&order=created_at.asc&select=*`),
     q("tasks", `company_id=eq.${cid}&order=created_at.desc&select=*`),
@@ -491,6 +491,8 @@ async function companyState(company: any, me: any) {
     q("operator_jobs", `company_id=eq.${cid}&order=created_at.desc&limit=50&select=id,task_id,site_id,agent_client_key,instruction,status,claimed_by,result,error,created_at,finished_at`),
     q("company_worker_status", `company_id=eq.${cid}&select=worker_name,last_seen_at`),
     musicTracks(cid),
+    // Riwayat chat umum: 100 pesan terakhir, ditampilkan urut lama -> baru.
+    q("chat_messages", `company_id=eq.${cid}&order=created_at.desc&limit=100&select=id,sender_name,sender_client_key,mention_client_key,body,created_at`),
   ]);
   const decor: Record<string, any> = {};
   for (const d of decorRows)
@@ -515,6 +517,12 @@ async function companyState(company: any, me: any) {
     me: { member_id: me.id, role: me.role, status: me.status, telegram_id: me.telegram_id },
     members,
     attendance_today: attendance[0] ?? null,
+    chat_messages: [...chatRows].reverse().map((m: any) => ({
+      id: m.id, from: m.sender_name, text: m.body,
+      sender_client_key: m.sender_client_key ?? "",
+      mention_client_key: m.mention_client_key ?? "",
+      at: Date.parse(m.created_at),
+    })),
     state: {
       company: company.name, color: company.color,
       divisions: divs.map((d: any) => ({ id: d.client_key, name: d.name, color: d.color })),
@@ -727,6 +735,74 @@ Deno.serve(async (req: Request) => {
           p_company_id: payload.company_id, p_member_id: me.id,
         });
         return json({ ok: true, attendance: result });
+      }
+
+      // Catatan absensi semua karyawan per tanggal. Semua anggota aktif boleh
+      // melihat (konsep kontak terbuka perusahaan); bukan anggota ditolak.
+      case "list_attendance": {
+        await requireActive(payload.company_id, tid);
+        const cid = payload.company_id;
+        const days = Math.min(92, Math.max(1, Number(payload.days ?? 30) || 30));
+        const since = new Date(Date.now() - (days - 1) * 86400000)
+          .toISOString().slice(0, 10);
+        const [rows, mems] = await Promise.all([
+          q("attendance", `company_id=eq.${cid}&work_date=gte.${since}&order=work_date.desc,clock_in_at.asc&limit=1000&select=member_id,work_date,clock_in_at,clock_out_at`),
+          q("members", `company_id=eq.${cid}&select=id,display_name,telegram_username,role,status`),
+        ]);
+        const nameOf = new Map(mems.map((m: any) => [m.id,
+          m.display_name || m.telegram_username || "Karyawan"]));
+        return json({ ok: true, days, records: rows.map((r: any) => ({
+          name: nameOf.get(r.member_id) ?? "Karyawan",
+          work_date: r.work_date, clock_in_at: r.clock_in_at,
+          clock_out_at: r.clock_out_at,
+        })) });
+      }
+
+      // Riwayat chat umum (muat ulang saat tab Chat dibuka).
+      case "list_chat": {
+        await requireActive(payload.company_id, tid);
+        const rows = await q("chat_messages",
+          `company_id=eq.${payload.company_id}&order=created_at.desc&limit=100&select=id,sender_name,sender_client_key,mention_client_key,body,created_at`);
+        return json({ ok: true, chat_messages: [...rows].reverse().map((m: any) => ({
+          id: m.id, from: m.sender_name, text: m.body,
+          sender_client_key: m.sender_client_key ?? "",
+          mention_client_key: m.mention_client_key ?? "",
+          at: Date.parse(m.created_at),
+        })) });
+      }
+
+      // Kirim pesan chat umum: nama pengirim dari data anggota server
+      // (tidak bisa dipalsukan klien), isi dibatasi 500 karakter.
+      case "send_chat": {
+        const me = await requireActive(payload.company_id, tid);
+        const body = String(payload.text ?? "").trim().slice(0, 500);
+        if (!body) throw new Error("CHAT_TEXT_REQUIRED");
+        const senderKey = validClientKeyOrEmpty(payload.sender_client_key);
+        const mentionKey = validClientKeyOrEmpty(payload.mention_client_key);
+        // Kunci avatar harus karyawan perusahaan ini; selain itu dikosongkan.
+        const keys = [senderKey, mentionKey].filter(Boolean);
+        let validKeys = new Set<string>();
+        if (keys.length) {
+          const emps = await q("employees",
+            `company_id=eq.${payload.company_id}&client_key=in.(${inList(keys)})&select=client_key`);
+          validKeys = new Set(emps.map((e: any) => e.client_key));
+        }
+        const [msg] = await db("chat_messages", {
+          method: "POST",
+          body: JSON.stringify({
+            company_id: payload.company_id, member_id: me.id,
+            sender_name: (me.display_name || me.telegram_username || "Karyawan").slice(0, 80),
+            sender_client_key: validKeys.has(senderKey) ? senderKey : "",
+            mention_client_key: validKeys.has(mentionKey) ? mentionKey : "",
+            body,
+          }),
+        });
+        return json({ ok: true, message: {
+          id: msg.id, from: msg.sender_name, text: msg.body,
+          sender_client_key: msg.sender_client_key,
+          mention_client_key: msg.mention_client_key,
+          at: Date.parse(msg.created_at),
+        } });
       }
 
       // Sinkronisasi state frontend. Divisi/karyawan/perusahaan: admin saja.
