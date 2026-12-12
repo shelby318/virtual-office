@@ -76,3 +76,10 @@ Dicatat 10 Des 2026 dari tanya-jawab satu per satu dengan Martin. Martin menegas
 7. Ruang meeting 3D bisa diklik, muncul pilihan WhatsApp/Telegram/Zoom.
 8. Klik avatar sendiri: edit avatar, edit data, edit dekorasi/aksesoris (aksesoris avatar: topi, kacamata, headphone, mahkota, pita, bintang).
 9. Klik avatar karyawan lain: menu chat + minta bantuan tugas, chat bawaan Virtual Office.
+
+## Karyawan fleksibel Manusia/AI (Martin, 12 Des 2026)
+- Update Virtual Office yang lama, bukan buat ulang; semua fitur dan data lama dipertahankan.
+- Tambah karyawan ada 2 opsi: **Karyawan Manusia** (nama, jabatan, divisi, WA, Telegram, email, generate link undangan per karyawan) atau **Karyawan AI** (nama, peran, divisi, instruksi kerja; memakai API key perusahaan yang sama; tanpa WA/Telegram/email dan tanpa link undangan).
+- Karyawan AI tampil sebagai avatar di divisinya sendiri (boleh divisi kerja biasa, tidak harus Ruang Asisten AI) dan memakai papan tugas yang sama; tugas untuk AI masuk divisi tempat AI itu berada. Ruang Asisten AI dan Ruang Operator Web lama tetap ada.
+- Batas baru: **total karyawan aktif maks 12, campuran manusia/AI bebas** (mis. 12 manusia, 6+6, atau 12 AI). Angka 12 sama dengan total batas lama (10 manusia + 2 agent) agar perusahaan lama yang sudah penuh tidak melanggar batas. Ditegakkan di UI, Edge Function, dan trigger SQL `vo_free_limit` (migrasi `20261218000000`).
+- Jenis karyawan lama dikunci saat edit: manusia yang sudah terhubung akunnya tidak bisa diubah jadi AI dan sebaliknya, agar data lama tidak rusak. Sinkronisasi server juga mempertahankan jenis lama.

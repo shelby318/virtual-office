@@ -22,8 +22,8 @@ tetap demo lokal (chat/tugas agent memakai respons mock).
   Karyawan keluar diarsipkan dan hanya bisa masuk lagi lewat undangan baru.
 - Absensi kepercayaan: tombol Masuk/Pulang mencatat jam penekanan
   (`clock_in_at`/`clock_out_at`), tanggal menurut zona waktu perusahaan.
-- Batas gratis ditegakkan trigger SQL: maks 10 karyawan manusia + 2 agent
-  per perusahaan.
+- Batas gratis ditegakkan trigger SQL: total maks 12 karyawan aktif per
+  perusahaan, campuran manusia/AI bebas (lihat bagian Karyawan Manusia/AI).
 - Notifikasi Telegram: permintaan bergabung (ke HO/admin), persetujuan
   (ke karyawan), pengumuman baru (ke grup perusahaan bila
   `telegram_group_chat_id` diisi), tugas baru (action `notify_task`).
@@ -303,3 +303,16 @@ Status kode: selesai lokal dan teruji (unit + UI headless mobile/desktop);
   demo menyimpan link, tombol Zoom `href` benar, ruangan berhadapan +
   lorong tengah masuk bingkai, klik avatar membuka kartu, 0 error
   console. Screenshot: `qa-meeting-mobile.png`, `qa-meeting-desktop.png`.
+
+
+## Karyawan fleksibel Manusia/AI (12 Des 2026)
+
+Update dari versi lama (fitur/data lama dipertahankan). Di menu Karyawan,
+tambah karyawan ada pilihan **Karyawan Manusia** (jabatan, WA/Telegram/email,
+link undangan) atau **Karyawan AI** (peran, divisi, instruksi kerja; API key
+perusahaan yang sama; tanpa WA/email/undangan). Avatar AI tinggal di
+divisinya dan memakai papan tugas yang sama. Batas total **12 karyawan aktif,
+campuran bebas** (dulu 10 manusia + 2 agent), ditegakkan UI + Edge Function +
+trigger SQL migrasi `20261218000000_virtual_office_karyawan_manusia_ai.sql`.
+Jenis karyawan lama dikunci saat edit agar data lama tidak rusak.
+Uji: `node tests/karyawan-manusia-ai.test.mjs`.
