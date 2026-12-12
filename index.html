@@ -1108,10 +1108,6 @@ function buildOffice(){
   corridorZs.forEach(cz=>{
     const corridor=box(totalW+.8,.07,3.4,dark?0x24365a:0xe2ecfa,0,.035,cz,.95);
     corridor.castShadow=false; office.add(corridor);
-    [-1.68,1.68].forEach(off=>{
-      const trim=box(totalW+.8,.09,.16,accent.getHex(),0,.05,cz+off,.7);
-      trim.castShadow=false; office.add(trim);
-    });
     for(let x=-totalW/2+1.2;x<totalW/2;x+=2.4){
       const dash=box(1.15,.085,.14,dark?0x3b82f6:0xffffff,x,.045,cz,.8);
       dash.castShadow=false; office.add(dash);
@@ -1121,10 +1117,6 @@ function buildOffice(){
     // membentuk simpang empat di tengah kantor.
     const aisle=box(3.0,.07,layoutD,dark?0x24365a:0xe2ecfa,0,.03,0,.95);
     aisle.castShadow=false; office.add(aisle);
-    [-1.48,1.48].forEach(off=>{
-      const trim=box(.16,.09,layoutD,accent.getHex(),off,.05,0,.7);
-      trim.castShadow=false; office.add(trim);
-    });
     for(let z=-layoutD/2+1.2;z<layoutD/2;z+=2.4){
       const dash=box(.14,.085,1.15,dark?0x3b82f6:0xffffff,0,.045,z,.8);
       dash.castShadow=false; office.add(dash);
