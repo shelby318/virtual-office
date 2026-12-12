@@ -530,7 +530,7 @@ async function companyState(company: any, me: any) {
       divisions: divs.map((d: any) => ({ id: d.client_key, name: d.name, color: d.color })),
       employees: emps.map((e: any) => ({
         id: e.client_key, name: e.name, role: e.role_title,
-        div: e.is_agent ? (e.agent_kind === "operator" ? "operator" : "ai") : (divKey.get(e.division_id) ?? (divs[0]?.client_key ?? "ho")),
+        div: divKey.get(e.division_id) ?? (e.is_agent ? (e.agent_kind === "operator" ? "operator" : "ai") : (divs[0]?.client_key ?? "ho")),
         theme: e.avatar_theme, gender: e.gender ?? "laki",
         color: e.avatar_color, status: e.presence_status,
         task: e.current_task, wa: e.whatsapp, tg: e.telegram_username, email: e.email,
@@ -839,8 +839,8 @@ Deno.serve(async (req: Request) => {
       case "update_my_employee": {
         const me = await requireActive(payload.company_id, tid);
         const emp = (await q("employees",
-          `company_id=eq.${payload.company_id}&member_id=eq.${me.id}&archived_at=is.null&select=id,client_key`))[0];
-        if (!emp) throw new Error("EMPLOYEE_NOT_BOUND");
+          `company_id=eq.${payload.company_id}&member_id=eq.${me.id}&archived_at=is.null&select=id,client_key,is_agent`))[0];
+        if (!emp || emp.is_agent) throw new Error("EMPLOYEE_NOT_BOUND");
         const d = payload.employee ?? {};
         const patch: Record<string, unknown> = {};
         if (d.name) patch.name = String(d.name).slice(0, 80);
@@ -888,24 +888,41 @@ Deno.serve(async (req: Request) => {
             });
           const divs = await q("divisions", `company_id=eq.${cid}&select=id,client_key`);
           const divId = new Map(divs.map((d: any) => [d.client_key, d.id]));
-          const empRows = (s.employees ?? []).map((e: any) => ({
+          // Jenis karyawan lama dipertahankan: sinkronisasi tidak boleh
+          // mengubah manusia terhubung menjadi AI atau sebaliknya.
+          const existingEmps = await q("employees",
+            `company_id=eq.${cid}&select=client_key,is_agent,agent_kind`);
+          const existingByKey = new Map<string, any>(existingEmps.map((e: any) =>
+            [e.client_key, e]));
+          const empRows = (s.employees ?? []).map((e: any) => {
+            const prev = existingByKey.get(validClientKey(e.id));
+            const isAgent = prev ? !!prev.is_agent : !!e.is_agent;
+            const agentKind = prev
+              ? (prev.agent_kind === "operator" ? "operator" : "assistant")
+              : (e.agent_kind === "operator" ? "operator" : "assistant");
+            return {
             company_id: cid, client_key: validClientKey(e.id),
-            // Agent selalu tinggal di Ruang Asisten AI.
-            division_id: divId.get(e.is_agent
-              ? (e.agent_kind === "operator" ? "operator" : "ai") : e.div) ?? null,
+            // Karyawan AI tinggal di divisinya sendiri (bisa divisi kerja
+            // biasa), tidak lagi dipaksa ke Ruang Asisten AI.
+            division_id: divId.get(e.div) ??
+              divId.get(isAgent ? (agentKind === "operator" ? "operator" : "ai") : "ho") ?? null,
             name: String(e.name).slice(0, 80), role_title: String(e.role ?? ""),
             avatar_theme: ["manusia", "anak", "pet", "monster"].includes(e.theme) ? e.theme : "manusia",
             gender: e.gender === "perempuan" ? "perempuan" : "laki",
-            agent_instructions: String(e.instructions ?? "").slice(0, 2000),
+            agent_instructions: isAgent
+              ? String(e.instructions ?? "").slice(0, 2000) : "",
             avatar_color: e.color ?? "#2563eb",
             presence_status: ["online", "sibuk", "istirahat", "offline"].includes(e.status) ? e.status : "offline",
-            current_task: String(e.task ?? ""), whatsapp: String(e.wa ?? ""),
-            telegram_username: String(e.tg ?? "").replace(/^@/, ""),
-            email: String(e.email ?? ""), is_agent: !!e.is_agent,
-            agent_kind: e.agent_kind === "operator" ? "operator" : "assistant",
+            current_task: String(e.task ?? ""),
+            // Karyawan AI tanpa WA/Telegram/email.
+            whatsapp: isAgent ? "" : String(e.wa ?? ""),
+            telegram_username: isAgent ? "" : String(e.tg ?? "").replace(/^@/, ""),
+            email: isAgent ? "" : String(e.email ?? ""),
+            is_agent: isAgent, agent_kind: agentKind,
             accessory: ["none","topi","kacamata","headphone","mahkota","pita","bintang"].includes(e.accessory) ? e.accessory : "none",
             archived_at: null,
-          }));
+            };
+          });
           if (empRows.length)
             await db("employees?on_conflict=company_id,client_key", {
               method: "POST",
@@ -1133,30 +1150,54 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, ...links });
       }
 
-      /* ----- Tahap 3: agent (maks 2, ditegakkan juga trigger SQL) ----- */
+      /* ----- Karyawan AI (total manusia+AI maks 12, fleksibel;
+         ditegakkan juga trigger SQL). API key perusahaan yang sama. ----- */
       case "save_agent": {
         const me = await requireActive(payload.company_id, tid);
         if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
         const cid = payload.company_id;
         const clientKey = validClientKey(payload.agent_id || `agent-${crypto.randomUUID().slice(0, 8)}`);
-        const agents = await q("employees",
-          `company_id=eq.${cid}&is_agent=eq.true&archived_at=is.null&select=client_key`);
-        if (!agents.some((a: any) => a.client_key === clientKey) && agents.length >= 2)
-          throw new Error("FREE_LIMIT_AGENTS");
-        const kind = payload.agent_kind === "operator" ? "operator" : "assistant";
+        const existing = (await q("employees",
+          `company_id=eq.${cid}&client_key=eq.${encodeURIComponent(clientKey)}&select=client_key,is_agent,agent_kind,archived_at,member_id`))[0];
+        // Manusia lama (apalagi yang sudah terhubung akunnya) tidak boleh
+        // diubah menjadi AI lewat jalur ini; data lama dipertahankan.
+        if (existing && !existing.is_agent) throw new Error("EMPLOYEE_TYPE_LOCKED");
+        const active = await q("employees",
+          `company_id=eq.${cid}&archived_at=is.null&select=client_key`);
+        const isNewActive = !existing || existing.archived_at;
+        if (isNewActive && active.length >= 12)
+          throw new Error("FREE_LIMIT_EMPLOYEES");
+        const kind = existing
+          ? (existing.agent_kind === "operator" ? "operator" : "assistant")
+          : (payload.agent_kind === "operator" ? "operator" : "assistant");
+        // Divisi pilihan HO/admin; operator tetap di Ruang Operator Web,
+        // asisten boleh di divisi kerja mana pun (bukan Ruang Rapat/Operator).
+        let wantDiv = kind === "operator" ? "operator"
+          : validClientKeyOrEmpty(payload.division_client_key) || "ai";
+        if (kind !== "operator" && ["meeting", "operator"].includes(wantDiv))
+          wantDiv = "ai";
         const divs = await q("divisions",
-          `company_id=eq.${cid}&client_key=eq.${kind === "operator" ? "operator" : "ai"}&select=id`);
+          `company_id=eq.${cid}&select=id,client_key`);
+        const divRow = divs.find((d: any) => d.client_key === wantDiv) ??
+          divs.find((d: any) => d.client_key === (kind === "operator" ? "operator" : "ai"));
         const [agent] = await db("employees?on_conflict=company_id,client_key", {
           method: "POST",
           headers: { prefer: "resolution=merge-duplicates,return=representation" },
           body: JSON.stringify({
-            company_id: cid, client_key: clientKey, division_id: divs[0]?.id ?? null,
+            company_id: cid, client_key: clientKey,
+            division_id: divRow?.id ?? null,
             name: String(payload.name ?? "Asisten AI").slice(0, 80),
             role_title: String(payload.role ?? "Asisten AI").slice(0, 80),
             avatar_theme: ["manusia", "anak", "pet", "monster"].includes(payload.theme)
               ? payload.theme : "monster",
             gender: payload.gender === "perempuan" ? "perempuan" : "laki",
-            avatar_color: payload.color ?? "#0ea5e9", presence_status: "online",
+            avatar_color: payload.color ?? "#0ea5e9",
+            presence_status: ["online", "sibuk", "istirahat", "offline"]
+              .includes(payload.status) ? payload.status : "online",
+            current_task: String(payload.task ?? "Siap membantu").slice(0, 200),
+            whatsapp: "", telegram_username: "", email: "",
+            accessory: ["none","topi","kacamata","headphone","mahkota","pita","bintang"]
+              .includes(payload.accessory) ? payload.accessory : "none",
             agent_instructions: String(payload.instructions ?? "").slice(0, 2000),
             is_agent: true, agent_kind: kind, archived_at: null,
           }),
