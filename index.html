@@ -740,22 +740,48 @@ try{
     +'Kantor tetap bisa dipakai lewat tab Karyawan, Ruang Rapat, Tugas, '
     +'Pengumuman, Chat, dan Pengaturan di bawah/samping.</div>';
 }
+// Tata letak ruangan (koreksi Martin, 12 Des 2026):
+// <=4 ruangan: 2 baris berhadapan seperti semula.
+// >4 ruangan: maksimal 4 menyamping tiap baris, lorong melintang di
+// antara baris dan lorong memanjang di tengah membelah kiri-kanan,
+// sehingga lorong bertemu membentuk simpang empat di tengah
+// (8 ruangan = 4+4 simpang empat persis di tengah; 9-12 = 3 baris x 4;
+// 5-6 = 3 baris x 2). Pintu menghadap lorong melintang di depannya.
+function officeLayout(count){
+  const n=Math.max(1,count||1);
+  if(n<=4){const cols=Math.ceil(n/2);
+    return {rows:2,cols,totalW:cols*7.3,layoutD:18.2,multi:false};}
+  const cols=n<=6?2:4;
+  const rows=Math.ceil(n/cols);
+  return {rows,cols,totalW:cols*7.3+3.0,layoutD:rows*7.4+(rows-1)*3.4,multi:true};
+}
+// Jalur menyusuri lorong dari pintu keluar satu ruangan ke ruangan lain.
+// Bila lorongnya beda, menyeberang lewat lorong memanjang di tengah (simpang empat).
+function corridorPath(fromDoorOut,fromCorridorZ,toDoorOut,toCorridorZ,aisleX){
+  const pts=[new THREE.Vector3(fromDoorOut.x,0,fromCorridorZ)];
+  if(Math.abs(fromCorridorZ-toCorridorZ)>.01){
+    pts.push(new THREE.Vector3(aisleX,0,fromCorridorZ));
+    pts.push(new THREE.Vector3(aisleX,0,toCorridorZ));
+  }
+  pts.push(new THREE.Vector3(toDoorOut.x,0,toCorridorZ));
+  return pts;
+}
+let lastLayout=null;
 const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(46,1,.1,200);
+const camera=new THREE.PerspectiveCamera(46,1,.1,320);
 camera.position.set(0,15,21);
 const controls=webglOk?new OrbitControls(camera,renderer.domElement)
   :{target:new THREE.Vector3(0,1.2,0),update(){},addEventListener(){}};
 controls.target.set(0,1.2,0); controls.enableDamping=true; controls.dampingFactor=.08;
-controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=110;
+controls.maxPolarAngle=Math.PI*0.49; controls.minDistance=6; controls.maxDistance=170;
 let userMovedCam=false; controls.addEventListener("start",()=>userMovedCam=true);
 function fitCamera(){ if(userMovedCam)return; const a=(wrap.clientWidth||800)/(wrap.clientHeight||500);
-  const rooms=Math.max(1,(S.divisions||[]).length);
-  const pairs=Math.ceil(rooms/2);
-  const layoutW=pairs*7.3, layoutD=18.2;
+  const lay=officeLayout((S.divisions||[]).length);
+  const layoutW=lay.totalW, layoutD=lay.layoutD;
   const tanHalf=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-  const fitW=(layoutW/2+1.2+layoutD*.20)/(tanHalf*Math.max(a,.35));
-  const fitD=(layoutD*.78+5)/(2*tanHalf);
-  const d=Math.min(95,Math.max(25,fitW,fitD));
+  const fitW=(layoutW/2+(a<1?3.2:1.2))/(tanHalf*Math.max(a,.35));
+  const fitD=(layoutD*.98+6)/(2*tanHalf);
+  const d=Math.min(150,Math.max(25,fitW,fitD));
   camera.position.set(0,d*0.74,d*0.67); controls.target.set(0,0.7,0); }
 scene.add(new THREE.HemisphereLight(0xffffff,0xbcd3f5,1.2));
 const sun=new THREE.DirectionalLight(0xffffff,1.6);
@@ -1030,14 +1056,32 @@ function buildOffice(){
   office=new THREE.Group(); scene.add(office);
   const dark=S.dark, accent=new THREE.Color(S.color);
   scene.background=new THREE.Color(dark?0x101c33:0xeaf2fb);
-  scene.fog=new THREE.Fog(dark?0x101c33:0xeaf2fb,75,150);
+  scene.fog=new THREE.Fog(dark?0x101c33:0xeaf2fb,90,240);
   const divs=S.divisions.length?S.divisions:[{id:'x',name:'-',color:S.color}];
   const ROOM_W=7.3, ROOM_BACK=-5.0, ROOM_FRONT=2.4, WALL_H=2.45;
-  // Denah berhadapan: divisi berpasangan di kiri-kanan lorong tengah.
-  // Indeks genap = sisi belakang (pintu menghadap +Z ke lorong),
-  // indeks ganjil = sisi depan diputar 180° (pintu menghadap -Z ke lorong).
-  const pairs=Math.ceil(divs.length/2);
-  const totalW=pairs*ROOM_W, layoutD=18.2;
+  // Denah: <=4 ruangan = 2 baris berhadapan di kiri-kanan lorong tengah
+  // (genap belakang pintu +Z, ganjil depan diputar 180° pintu -Z).
+  // >4 ruangan = maks 4 menyamping per baris, lorong silang simpang empat, lorong di antara
+  // baris; baris pertama pintu menghadap +Z, baris berikutnya diputar
+  // 180° sehingga pintunya menghadap lorong di depannya (-Z).
+  const lay=officeLayout(divs.length);
+  const totalW=lay.totalW, layoutD=lay.layoutD;
+  const aisleX=lay.multi?0:totalW/2+2.0; // lorong memanjang tengah (simpang empat)
+  // Pusat Z tiap baris dan tiap lorong.
+  const rowZ=[], corridorZs=[];
+  if(!lay.multi){ rowZ.push(-4.1,4.1); corridorZs.push(0); }
+  else{
+    let edge=-layoutD/2; // tepi belakang baris pertama
+    for(let r=0;r<lay.rows;r++){
+      if(r===0){ rowZ.push(edge+5.0); edge+=7.4; }        // pintu di edge
+      else{ corridorZs.push(edge+1.7); edge+=3.4;          // lorong
+            rowZ.push(edge+2.4); edge+=7.4; }              // pintu di edge awal baris
+    }
+  }
+  lastLayout={...lay,rowZ:[...rowZ],corridorZs:[...corridorZs],aisleX,rooms:divs.length};
+  sun.shadow.camera.left=-(totalW/2+4); sun.shadow.camera.right=totalW/2+4;
+  sun.shadow.camera.top=layoutD/2+4; sun.shadow.camera.bottom=-(layoutD/2+4);
+  sun.shadow.camera.updateProjectionMatrix();
   const sceneW=Math.max(30,totalW+6), sceneD=layoutD+7;
   // floor
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(sceneW,sceneD),mat(dark?0x1b2a47:0xf3f7fd,.95));
@@ -1045,35 +1089,56 @@ function buildOffice(){
   const grid=new THREE.GridHelper(Math.max(sceneW,sceneD),Math.round(Math.max(sceneW,sceneD)),dark?0x2a3a5f:0xd7e3f4,dark?0x22345a:0xe4edf9);
   grid.position.y=.01; office.add(grid);
   // dinding latar jauh di belakang sisi utara + jendela
-  const wall=box(sceneW,7,.3,dark?0x16263f:0xf8fbff,0,3.5,-10.6,.95); wall.castShadow=false;
+  const wallZ=-(layoutD/2+1.5);
+  const wall=box(sceneW,7,.3,dark?0x16263f:0xf8fbff,0,3.5,wallZ,.95); wall.castShadow=false;
   if(!dark){wall.material.emissive=new THREE.Color(0xe8f1fc);wall.material.emissiveIntensity=.55;} office.add(wall);
   const windowCount=Math.max(3,Math.floor(sceneW/6.2));
   for(let i=-Math.floor(windowCount/2);i<=Math.floor(windowCount/2);i++){
-    const win=box(4.6,3.4,.1,dark?0x1d3a5f:0xcfe8ff,i*6.2,4.1,-10.4,.25);
+    const win=box(4.6,3.4,.1,dark?0x1d3a5f:0xcfe8ff,i*6.2,4.1,wallZ+.2,.25);
     win.material.emissive=new THREE.Color(dark?0x12365e:0x9fd4ff); win.material.emissiveIntensity=dark?.5:.65;
     win.castShadow=false; office.add(win);
-    office.add(box(4.8,.14,.14,0xffffff,i*6.2,5.85,-10.38));
-    office.add(box(.14,3.5,.14,0xffffff,i*6.2,4.1,-10.38));
+    office.add(box(4.8,.14,.14,0xffffff,i*6.2,5.85,wallZ+.22));
+    office.add(box(.14,3.5,.14,0xffffff,i*6.2,4.1,wallZ+.22));
   }
   // company sign
   const sign=textSprite(S.company,{size:52,bg:'#'+accent.getHexString(),fg:'#ffffff'});
-  sign.scale.multiplyScalar(2.6); sign.position.set(0,6.7,-10.2); office.add(sign);
+  sign.scale.multiplyScalar(2.6); sign.position.set(0,6.7,wallZ+.4); office.add(sign);
 
-  // lorong tengah di antara dua baris ruangan yang saling berhadapan
-  const corridor=box(totalW+.8,.07,3.4,dark?0x24365a:0xe2ecfa,0,.035,0,.95);
-  corridor.castShadow=false; office.add(corridor);
-  [-1.68,1.68].forEach(z=>{
-    const trim=box(totalW+.8,.09,.16,accent.getHex(),0,.05,z,.7);
-    trim.castShadow=false; office.add(trim);
+  // lorong di depan pintu tiap baris ruangan
+  corridorZs.forEach(cz=>{
+    const corridor=box(totalW+.8,.07,3.4,dark?0x24365a:0xe2ecfa,0,.035,cz,.95);
+    corridor.castShadow=false; office.add(corridor);
+    [-1.68,1.68].forEach(off=>{
+      const trim=box(totalW+.8,.09,.16,accent.getHex(),0,.05,cz+off,.7);
+      trim.castShadow=false; office.add(trim);
+    });
+    for(let x=-totalW/2+1.2;x<totalW/2;x+=2.4){
+      const dash=box(1.15,.085,.14,dark?0x3b82f6:0xffffff,x,.045,cz,.8);
+      dash.castShadow=false; office.add(dash);
+    }
   });
-  for(let x=-totalW/2+1.2;x<totalW/2;x+=2.4){
-    const dash=box(1.15,.085,.14,dark?0x3b82f6:0xffffff,x,.045,0,.8);
-    dash.castShadow=false; office.add(dash);
+  if(lay.multi){ // lorong memanjang di tengah bertemu lorong melintang
+    // membentuk simpang empat di tengah kantor.
+    const aisle=box(3.0,.07,layoutD,dark?0x24365a:0xe2ecfa,0,.03,0,.95);
+    aisle.castShadow=false; office.add(aisle);
+    [-1.48,1.48].forEach(off=>{
+      const trim=box(.16,.09,layoutD,accent.getHex(),off,.05,0,.7);
+      trim.castShadow=false; office.add(trim);
+    });
+    for(let z=-layoutD/2+1.2;z<layoutD/2;z+=2.4){
+      const dash=box(.14,.085,1.15,dark?0x3b82f6:0xffffff,0,.045,z,.8);
+      dash.castShadow=false; office.add(dash);
+    }
   }
 
   divs.forEach((div,di)=>{
-    const colIndex=Math.floor(di/2), frontSide=di%2===1;
-    const roomX=(colIndex-(pairs-1)/2)*ROOM_W;
+    let colIndex,rowIndex,frontSide;
+    if(!lay.multi){ colIndex=Math.floor(di/2); rowIndex=di%2; frontSide=di%2===1; }
+    else{ rowIndex=Math.floor(di/lay.cols); colIndex=di%lay.cols; frontSide=rowIndex>0; }
+    const roomX=(colIndex-(lay.cols-1)/2)*ROOM_W
+      +(lay.multi?(colIndex<lay.cols/2?-1.5:1.5):0);
+    const roomZ=rowZ[rowIndex];
+    const myCorridorZ=corridorZs[Math.max(0,rowIndex-1)]??0;
     const cx=0; // semua geometri ruangan dibangun dalam koordinat lokal
     const decor=(S.decor&&S.decor[div.id])||{preset:'standar',wall:'',accent:''};
     const dc=new THREE.Color(decor.accent||div.color||S.color);
@@ -1082,12 +1147,12 @@ function buildOffice(){
     const glassMat=new THREE.MeshStandardMaterial({color:dark?0x2b4a73:0xbfe0f7,roughness:.15,
       metalness:.05,transparent:true,opacity:dark?.45:.38});
     const room=new THREE.Group();
-    room.position.set(roomX,0,frontSide?4.1:-4.1);
+    room.position.set(roomX,0,roomZ);
     room.rotation.y=frontSide?Math.PI:0;
     office.add(room);
     // Titik lokal ruangan -> dunia (untuk avatar/jalur jalan).
     const toWorld=(x,z)=>new THREE.Vector3(
-      roomX+(frontSide?-x:x),0,(frontSide?4.1:-4.1)+(frontSide?-z:z));
+      roomX+(frontSide?-x:x),0,roomZ+(frontSide?-z:z));
 
     // distinct room floor (tinted per division) + rug
     const floorTint=dc.clone().lerp(new THREE.Color(dark?0x141f36:0xffffff),dark?.72:.80);
@@ -1233,11 +1298,12 @@ function buildOffice(){
       actors.set(emp.id,{emp,...av,home,homeRot:frontSide?Math.PI:0,
         faceDirZ:frontSide?-1:1,mode:'work',
         phase:Math.random()*Math.PI*2,bubble:null,bubbleUntil:0,waitUntil:0,target:null,path:null,
-        doorIn,doorOut,visitDiv:null,visitDoorIn:null,visitDoorOut:null});
+        doorIn,doorOut,corridorZ:myCorridorZ,aisleX,rowIndex,
+        visitDiv:null,visitDoorIn:null,visitDoorOut:null,visitCorridorZ:null});
     });
   });
   // spare plants front corners
-  [[-totalW/2-.9,9.6],[totalW/2+.9,9.6],[-totalW/2-.9,-9.6],[totalW/2+.9,-9.6],[-totalW/2-.9,0],[totalW/2+.9,0]].forEach(([x,z])=>{const p=buildPlant(1.15);p.position.set(x,0,z);office.add(p);});
+  [[-totalW/2-1.6,layoutD/2+.6],[totalW/2+2.9,layoutD/2+.6],[-totalW/2-1.6,-layoutD/2-.6],[totalW/2+2.9,-layoutD/2-.6],[-totalW/2-1.6,0]].forEach(([x,z])=>{const p=buildPlant(1.15);p.position.set(x,0,z);office.add(p);});
   applyQuality();
 }
 function applyQuality(){
@@ -1290,11 +1356,10 @@ function animate(){
           // Keluar lewat pintu ruangan tujuan, menyusuri lorong tengah
           // (z=0), lalu masuk lewat pintu ruangan sendiri.
           a.path=[a.visitDoorIn.clone(),a.visitDoorOut.clone(),
-            new THREE.Vector3(a.visitDoorOut.x,0,0),
-            new THREE.Vector3(a.doorOut.x,0,0),
+            ...corridorPath(a.visitDoorOut,a.visitCorridorZ??0,a.doorOut,a.corridorZ??0,a.aisleX??0),
             a.doorOut.clone(),a.doorIn.clone(),a.home.clone()];
         }else a.path=[a.home.clone()];
-        a.visitDiv=null;a.visitDoorIn=null;a.visitDoorOut=null;
+        a.visitDiv=null;a.visitDoorIn=null;a.visitDoorOut=null;a.visitCorridorZ=null;
         a.target=a.path.shift(); a.mode='walk'; a.faceY=a.homeRot||0;
       }
     }else{
@@ -1983,10 +2048,10 @@ $('chat-form').addEventListener('submit',async ev=>{
         a.visitDiv=target.emp.div;
         a.visitDoorIn=target.doorIn.clone();
         a.visitDoorOut=target.doorOut.clone();
+        a.visitCorridorZ=target.corridorZ??0;
         a.path=sameRoom?[dest]
           :[a.doorIn.clone(),a.doorOut.clone(),
-             new THREE.Vector3(a.doorOut.x,0,0),
-             new THREE.Vector3(target.doorOut.x,0,0),
+             ...corridorPath(a.doorOut,a.corridorZ??0,target.doorOut,target.corridorZ??0,a.aisleX??0),
              target.doorOut.clone(),target.doorIn.clone(),dest];
         a.target=a.path.shift();
         a.faceY=Math.atan2(tp.x-dest.x,tp.z-dest.z);
@@ -2732,7 +2797,7 @@ $('server-panel').addEventListener('click',async e=>{
 /* init */
 renderAll(); buildOffice(); resize(); animate();
 serverBootstrap();
-window.__vo={get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},
+window.__vo={officeLayout,buildOffice,get lastLayout(){return lastLayout;},get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},
   openDetail,showTab,renderAi,updateEmpTypeFields,empDivOptions,EMPLOYEE_LIMIT,renderMeeting,renderStage4,myEmployee,isMyEmployee,generateEmployeeInvite,saveEmpFromForm,openEmpForm,sanitizeForClient,canManageStage4,validateMeetingUrl,normalizeMeetingLinks,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},get webglOk(){return webglOk;},get knownServerIds(){return knownServerIds;},esc,
   doClock,renderDashboardAttendance,get clockBusy(){return clockBusy;},
   setServerRoleForTest(role,employeeClientKey){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
