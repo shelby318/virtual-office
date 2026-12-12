@@ -445,9 +445,13 @@
       <form id="music-form" class="form-box">
         <label>Judul lagu</label><input id="music-title" maxlength="120" placeholder="Judul MP3">
         <label>File MP3 (maks 10 MB)</label>
-        <input id="music-file" type="file" accept="audio/mpeg,.mp3">
-        <button class="primary" type="submit" style="margin-top:10px;width:100%">Unggah MP3</button>
+        <label for="music-file" id="music-file-label" style="display:block;text-align:center;border:2px dashed var(--accent);border-radius:12px;padding:16px 12px;font-size:15px;font-weight:700;color:var(--accent);cursor:pointer;margin:0">📁 Ketuk untuk Pilih File MP3</label>
+        <input id="music-file" type="file" accept="audio/*,.mp3" style="margin-top:8px">
+        <div class="muted" id="music-file-name" style="margin-top:6px">Belum ada file dipilih</div>
+        <button class="primary" id="music-upload-btn" type="button" style="margin-top:12px;width:100%;padding:14px;font-size:16px">⬆ Unggah MP3</button>
       </form>
+      <h2 style="margin-top:16px">🎧 Playlist MP3 <span class="muted" id="music-count"></span></h2>
+      <p class="muted">Ketuk lagu untuk memutar. Lagu berikutnya diputar otomatis berurutan.</p>
       <div id="music-list" style="margin-top:10px"></div>
 
       <h2 style="margin-top:18px" data-i18n="decorTitle">🛋️ Editor Dekorasi Ruangan</h2>
@@ -2085,13 +2089,14 @@ function renderStage4(){
   const admin=canManageStage4();
   // Musik
   const tracks=musicTracks();
+  $('music-count').textContent=tracks.length?('('+tracks.length+' lagu)'):'';
   $('music-list').innerHTML=tracks.map((tr,i)=>`
-    <div class="card"><div class="row">
-      <span class="grow" style="min-width:0"><span class="title">🎵 ${esc(tr.title)}</span>
+    <div class="card" style="${i===musicIndex?'border-color:var(--accent);background:var(--accent-soft)':''}"><div class="row">
+      <span class="grow" style="min-width:0;cursor:pointer" data-music-play="${esc(i)}"><span class="title">${i===musicIndex?'🔊':'🎵'} ${i+1}. ${esc(tr.title)}</span>
       <span class="muted"> ${tr.size_bytes?Math.round(tr.size_bytes/1024)+' KB':''}</span></span>
-      <button class="small primary" data-music-play="${esc(i)}">▶</button>
+      <button class="small primary" data-music-play="${esc(i)}">▶ Putar</button>
       ${admin?`<button class="small danger" data-music-del="${esc(tr.id)}">${t('del')}</button>`:''}
-    </div></div>`).join('')||'<p class="muted">Belum ada lagu. HO/admin dapat mengunggah MP3.</p>';
+    </div></div>`).join('')||'<p class="muted">Playlist masih kosong. HO/admin dapat mengunggah MP3 di atas.</p>';
   $('music-form').classList.toggle('hidden',!admin);
   $('music-note').textContent=admin
     ?'Musik MP3 diunggah manual dan hanya diatur HO/admin (maks 10 MB per lagu).'
@@ -2153,7 +2158,8 @@ function playTrack(i){
   if(!url){toast('File lagu tidak tersedia di perangkat ini');return;}
   const audio=$('music-audio');
   if(audio.dataset.trackId!==String(tr.id)){audio.src=url;audio.dataset.trackId=tr.id;}
-  $('music-now').textContent='🎵 '+tr.title;
+  $('music-now').textContent='🎵 '+(musicIndex+1)+'. '+tr.title;
+  renderStage4();
   audio.play().then(()=>{$('music-play').textContent='⏸ Jeda';})
     .catch(()=>toast('Pemutar diblokir browser, ketuk Putar lagi'));
 }
@@ -2167,8 +2173,15 @@ $('music-next').onclick=()=>playTrack(musicIndex+1);
 $('music-prev').onclick=()=>playTrack(musicIndex-1);
 $('music-audio').addEventListener('ended',()=>playTrack(musicIndex+1));
 $('music-audio').addEventListener('pause',()=>{$('music-play').textContent='▶ Putar';});
-$('music-form').addEventListener('submit',async ev=>{
-  ev.preventDefault();
+$('music-file').addEventListener('change',()=>{
+  const f=$('music-file').files[0];
+  $('music-file-name').textContent=f?('File dipilih: '+f.name+' ('+Math.round(f.size/1024)+' KB)'):'Belum ada file dipilih';
+  if(f&&!$('music-title').value.trim())$('music-title').value=f.name.replace(/\.mp3$/i,'').slice(0,120);
+});
+async function uploadMusic(){
+  const btn=$('music-upload-btn');
+  if(btn.disabled)return;
+  btn.disabled=true;btn.textContent='⏳ Mengunggah…';
   try{
     requireStage4Admin('musik');
     const file=$('music-file').files[0];
@@ -2192,9 +2205,13 @@ $('music-form').addEventListener('submit',async ev=>{
       S.musicTracks.push({id,title,size_bytes:file.size});
     }
     $('music-title').value='';$('music-file').value='';
-    save();renderStage4();toast('MP3 tersimpan');
+    $('music-file-name').textContent='Belum ada file dipilih';
+    save();renderStage4();toast('MP3 tersimpan ke playlist');
   }catch(e){toast('Gagal: '+e.message);}
-});
+  finally{btn.disabled=false;btn.textContent='⬆ Unggah MP3';}
+}
+$('music-upload-btn').addEventListener('click',uploadMusic);
+$('music-form').addEventListener('submit',ev=>{ev.preventDefault();uploadMusic();});
 $('decor-room').addEventListener('change',renderStage4);
 $('decor-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
