@@ -456,6 +456,15 @@ async function workerHeartbeat(companyId: string, workerName: string) {
 }
 
 // State perusahaan dalam bentuk yang dipakai frontend Tahap 1.
+async function myCompanies(tid: number) {
+  const rows = await q("members",
+    `telegram_id=eq.${tid}&status=eq.active&select=role,status,companies(id,slug,name)`);
+  return rows.filter((m: any) => m.companies).map((m: any) => ({
+    id: m.companies.id, slug: m.companies.slug, name: m.companies.name,
+    role: m.role, status: m.status,
+  }));
+}
+
 async function companyState(company: any, me: any) {
   const cid = company.id;
   // attendance_today harus benar-benar hari ini menurut zona waktu
@@ -644,13 +653,13 @@ Deno.serve(async (req: Request) => {
         }
         const mine = await q("members",
           `telegram_id=eq.${tid}&select=*,companies(*)`);
-        const wanted = payload.company_slug
+        const wanted = (payload.company_slug
           ? mine.find((m: any) => m.companies?.slug === payload.company_slug)
-          : mine.find((m: any) => m.status === "active") ?? mine[0];
+          : null) ?? mine.find((m: any) => m.status === "active") ?? mine[0];
         if (!wanted) return json({ ok: true, needs_company: true, user: { id: tid, username: user.username } });
         if (wanted.status !== "active")
           return json({ ok: true, pending: true, company: { slug: wanted.companies.slug, name: wanted.companies.name } });
-        return json({ ok: true, ...(await companyState(wanted.companies, wanted)) });
+        return json({ ok: true, ...(await companyState(wanted.companies, wanted)), my_companies: await myCompanies(tid) });
       }
 
       case "create_company": {
@@ -666,12 +675,45 @@ Deno.serve(async (req: Request) => {
             });
             const company = (await q("companies", `id=eq.${created.company_id}&select=*`))[0];
             const me = await membership(created.company_id, tid);
-            return json({ ok: true, ...(await companyState(company, me)) });
+            return json({ ok: true, ...(await companyState(company, me)), my_companies: await myCompanies(tid) });
           } catch (e) {
             if (String(e).includes("companies_slug_key") && i < 5) continue;
             throw e;
           }
         }
+      }
+
+      case "transfer_admin": {
+        // Ganti admin/HO: hanya HO/admin aktif, penerima anggota aktif
+        // perusahaan yang sama. Penerima dinaikkan dulu, baru pengirim
+        // diturunkan, agar perusahaan tidak pernah tanpa admin.
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const targetId = String(payload.member_id ?? "");
+        if (!targetId || targetId === me.id) throw new Error("TRANSFER_TARGET_INVALID");
+        const target = (await q("members",
+          `id=eq.${targetId}&company_id=eq.${payload.company_id}&select=*`))[0];
+        if (!target || target.status !== "active")
+          throw new Error("TRANSFER_TARGET_NOT_ACTIVE_MEMBER");
+        const newRole = me.role === "ho" ? "ho" : "admin";
+        await db(`members?id=eq.${target.id}&company_id=eq.${payload.company_id}`,
+          { method: "PATCH", body: JSON.stringify({ role: newRole }) });
+        const leave = payload.leave === true;
+        await db(`members?id=eq.${me.id}&company_id=eq.${payload.company_id}`,
+          { method: "PATCH", body: JSON.stringify(
+            leave ? { role: "employee", status: "archived" } : { role: "employee" }) });
+        if (leave)
+          await db(`employees?company_id=eq.${payload.company_id}&member_id=eq.${me.id}`,
+            { method: "PATCH", body: JSON.stringify({ archived_at: new Date().toISOString() }) });
+        await log(payload.company_id, me.id, "admin_transferred");
+        await notify(target.telegram_id,
+          `👑 Kamu sekarang ${newRole === "ho" ? "HO" : "admin"} Virtual Office.`);
+        if (leave)
+          return json({ ok: true, left: true, my_companies: await myCompanies(tid) });
+        const company = (await q("companies", `id=eq.${payload.company_id}&select=*`))[0];
+        const meNow = await membership(payload.company_id, tid);
+        return json({ ok: true, ...(await companyState(company, meNow)),
+          my_companies: await myCompanies(tid) });
       }
 
       case "create_invite": {
