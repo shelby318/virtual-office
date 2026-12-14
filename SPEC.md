@@ -83,3 +83,8 @@ Dicatat 10 Des 2026 dari tanya-jawab satu per satu dengan Martin. Martin menegas
 - Karyawan AI tampil sebagai avatar di divisinya sendiri (boleh divisi kerja biasa, tidak harus Ruang Asisten AI) dan memakai papan tugas yang sama; tugas untuk AI masuk divisi tempat AI itu berada. Ruang Asisten AI dan Ruang Operator Web lama tetap ada.
 - Batas baru: **total karyawan aktif maks 12, campuran manusia/AI bebas** (mis. 12 manusia, 6+6, atau 12 AI). Angka 12 sama dengan total batas lama (10 manusia + 2 agent) agar perusahaan lama yang sudah penuh tidak melanggar batas. Ditegakkan di UI, Edge Function, dan trigger SQL `vo_free_limit` (migrasi `20261218000000`).
 - Jenis karyawan lama dikunci saat edit: manusia yang sudah terhubung akunnya tidak bisa diubah jadi AI dan sebaliknya, agar data lama tidak rusak. Sinkronisasi server juga mempertahankan jenis lama.
+
+## Batas jawaban AI fleksibel (Martin, 14 Des 2026)
+- Selama API gratis tidak ada masalah biaya, jadi batas jawaban AI diatur HO/admin perusahaan masing-masing di Pengaturan → Batas Jawaban AI, bukan angka mati sistem. Nilai awal 100 jawaban AI per hari; angka bebas, 0 = tanpa batas, bisa diubah kapan saja tanpa menyentuh API key.
+- Yang dihitung hanya jawaban karyawan AI/Asisten AI yang memakai API key perusahaan (chat agent + tugas agent manual/terjadwal). Chat antar karyawan manusia dan tes koneksi API key tidak dihitung; jawaban yang gagal dari provider tidak ikut terhitung.
+- Pemeriksaan atomik di server (RPC `vo_claim_ai_reply`, migrasi `20261219000000`), hitungan harian per perusahaan menurut zona waktu perusahaan. Batas tercapai: AI berhenti menjawab sampai besok, pengguna melihat pesan jelas, HO/admin diberi tahu lewat Telegram sekali per hari.
