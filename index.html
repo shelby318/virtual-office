@@ -526,6 +526,21 @@
           <p class="muted" id="srv-attendance"></p>
           <p class="muted" id="srv-invite-out" style="word-break:break-all"></p>
           <div id="srv-pending"></div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+          <h2>🏢 Kantor Saya</h2>
+          <div id="srv-my-companies"></div>
+          <label>Nama kantor baru</label><input id="srv-new-company-name" maxlength="80" placeholder="Nama perusahaan baru">
+          <button class="primary" id="srv-new-company-btn" style="margin-top:8px;width:100%">🏢 Buat Kantor Baru (jadi HO/Admin)</button>
+          <p class="muted">Kantor baru terpisah dari kantor ini. Kamu tetap anggota kantor ini dan menjadi HO/admin di kantor barumu.</p>
+          <div id="srv-transfer" class="hidden">
+            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+            <h2>👑 Ganti Admin/HO</h2>
+            <label>Pindahkan status admin/HO ke</label>
+            <select id="srv-transfer-member"></select>
+            <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="srv-transfer-leave" style="width:auto"> Saya keluar dari perusahaan ini setelah pindah</label>
+            <button class="danger" id="srv-transfer-btn" style="margin-top:8px;width:100%">Pindahkan Admin/HO</button>
+            <p class="muted">Setelah pindah kamu menjadi karyawan biasa, kecuali memilih keluar di atas.</p>
+          </div>
         </div>
       </div>
       <div id="ai-settings" class="hidden">
@@ -606,7 +621,7 @@ const KEY='virtual-office-v1';
 const VO_CONFIG={supabaseFunctionUrl:'https://zmtnggwlcegnxfpqpsua.supabase.co/functions/v1/virtual-office-api',supabaseAnonKey:'sb_publishable_ZESWBG-xmAPsvjZlwhXoIA_y6TEF40a',telegramBotUsername:'virtual_office_id_bot'};
 let serverMode=false,serverCompany=null,serverMe=null,serverMembers=[],serverAttendance=null,applyingServer=false,syncTimer=null;
 let serverState='checking',serverStatusText='Menghubungkan ke server…',telegramInitData='',inTelegramContext=false;
-let serverAi={configured:false,provider:'',model:''},serverSchedules=[];
+let serverAi={configured:false,provider:'',model:''},serverSchedules=[],serverMyCompanies=[];
 // B3: id record yang pernah diterima dari server. Server hanya menghapus
 // record dikenal yang hilang dari daftar klien, bukan record orang lain.
 // B5: kode undangan dari start_param hanya dikirim sekali.
@@ -2586,6 +2601,7 @@ function applyServerData(data){
   applyingServer=true;
   try{
     serverCompany=data.company;serverMe=data.me;serverMembers=data.members||[];
+    if(Array.isArray(data.my_companies))serverMyCompanies=data.my_companies;
     serverAttendance=data.attendance_today||null;
     serverAi=data.ai||{configured:false,provider:'',model:''};
     serverSchedules=data.agent_schedules||[];
@@ -2661,6 +2677,21 @@ function renderServerPanel(){
         '<button class="small danger" data-reject="'+esc(m.id)+'">Tolak</button></div></div>').join(''):'';
     $('srv-invite-btn').style.display='none'; // undangan kini per karyawan
     $('srv-backup-btn').style.display=isAdmin?'':'none';
+    // Kantor saya + pemilih antarperusahaan (selalu terlihat saat terhubung).
+    const mine=serverMyCompanies.length?serverMyCompanies:
+      [{id:serverCompany.id,slug:serverCompany.slug,name:serverCompany.name,role:serverMe.role}];
+    $('srv-my-companies').innerHTML=mine.map(c=>
+      '<div class="card"><div class="row"><span class="grow">'+esc(c.name)+
+      ' <span class="muted">('+esc(c.role)+')</span></span>'+
+      (c.id===serverCompany.id?'<span class="muted">sedang dibuka</span>':
+      '<button class="small primary" data-switch-company="'+esc(c.slug)+'">Buka</button>')+
+      '</div></div>').join('');
+    // Ganti admin/HO: hanya HO/admin, penerima anggota aktif lain.
+    const targets=serverMembers.filter(m=>m.status==='active'&&m.id!==serverMe.member_id);
+    $('srv-transfer').classList.toggle('hidden',!(isAdmin&&targets.length));
+    if(isAdmin)$('srv-transfer-member').innerHTML=targets.map(m=>
+      '<option value="'+esc(m.id)+'">'+esc(m.display_name||m.telegram_username||m.telegram_id)+
+      ' ('+esc(m.role)+')</option>').join('');
   }else{
     $('server-create').classList.toggle('hidden',serverState!=='needs_company');
     $('server-company').classList.add('hidden');
@@ -2772,12 +2803,47 @@ async function serverBootstrap(extra={}){
 }
 async function createCompanyFrom(name){
   name=(name||'').trim();if(!name){toast('Isi nama perusahaan dulu');return;}
+  const wasConnected=!!(serverCompany&&serverMe);
   setServerState('checking','Membuat perusahaan…');
   try{const data=await api('create_company',{name});
-    serverState='connected';serverMode=true;applyServerData(data);renderServerPanel();toast('Perusahaan dibuat');}
-  catch(e){setServerState('needs_company','Gagal membuat perusahaan: '+e.message);}
+    serverState='connected';serverMode=true;applyServerData(data);renderServerPanel();
+    const inp=$('srv-new-company-name');if(inp)inp.value='';
+    toast('Kantor baru dibuat: '+serverCompany.name);}
+  catch(e){
+    if(wasConnected){serverState='connected';renderServerPanel();}
+    else setServerState('needs_company','Gagal membuat perusahaan: '+e.message);
+    toast('Gagal membuat kantor: '+e.message);}
+}
+async function switchCompany(slug){
+  if(!slug||(serverCompany&&serverCompany.slug===slug))return;
+  setServerState('checking','Membuka kantor…');
+  try{const data=await api('bootstrap',{company_slug:slug});
+    if(data.needs_company||data.pending)throw new Error('Kantor tidak bisa dibuka');
+    serverState='connected';serverMode=true;applyServerData(data);renderServerPanel();
+    toast('Terhubung ke '+serverCompany.name);}
+  catch(e){serverState='connected';renderServerPanel();toast('Gagal membuka kantor: '+e.message);}
+}
+async function transferAdmin(){
+  const sel=$('srv-transfer-member');const memberId=sel&&sel.value;
+  const target=serverMembers.find(m=>m.id===memberId);
+  if(!target){toast('Pilih karyawan penerima dulu');return;}
+  const leave=$('srv-transfer-leave').checked;
+  const name=target.display_name||target.telegram_username||target.telegram_id;
+  if(!confirm('Pindahkan status '+(serverMe.role==='ho'?'HO':'admin')+' ke '+name+'? '+
+    (leave?'Kamu akan keluar dari perusahaan ini.':'Kamu menjadi karyawan biasa.')))return;
+  try{const data=await api('transfer_admin',
+      {company_id:serverCompany.id,member_id:memberId,leave});
+    if(data.left){serverCompany=null;serverMe=null;serverMembers=[];
+      if(Array.isArray(data.my_companies))serverMyCompanies=data.my_companies;
+      toast('Admin dipindahkan, kamu keluar dari perusahaan itu');
+      await serverBootstrap();return;}
+    serverState='connected';applyServerData(data);renderServerPanel();
+    toast('Admin/HO sekarang '+name);}
+  catch(e){toast('Gagal memindahkan admin: '+e.message);}
 }
 $('srv-create-btn').onclick=()=>createCompanyFrom($('srv-company-name').value);
+$('srv-new-company-btn').onclick=()=>createCompanyFrom($('srv-new-company-name').value);
+$('srv-transfer-btn').onclick=transferAdmin;
 $('gate-create-btn').onclick=()=>createCompanyFrom($('gate-company-name').value);
 $('gate-retry-btn').onclick=()=>serverBootstrap();
 $('att-refresh').onclick=loadAttendanceRecords;
@@ -2800,6 +2866,8 @@ $('srv-backup-btn').onclick=async()=>{
   catch(e){toast('Gagal: '+e.message);}
 };
 $('server-panel').addEventListener('click',async e=>{
+  const sw=e.target.closest('[data-switch-company]');
+  if(sw){switchCompany(sw.dataset.switchCompany);return;}
   const ap=e.target.closest('[data-approve]'),rj=e.target.closest('[data-reject]');
   if(!ap&&!rj)return;
   try{await api('approve_member',{company_id:serverCompany.id,
@@ -2813,7 +2881,7 @@ renderAll(); buildOffice(); resize(); animate();
 serverBootstrap();
 window.__vo={officeLayout,buildOffice,get lastLayout(){return lastLayout;},get state(){return S;},get actors(){return actors;},get camera(){return camera;},get renderer(){return renderer;},
   openDetail,showTab,renderAi,updateEmpTypeFields,empDivOptions,EMPLOYEE_LIMIT,renderMeeting,renderStage4,myEmployee,isMyEmployee,generateEmployeeInvite,saveEmpFromForm,openEmpForm,sanitizeForClient,canManageStage4,validateMeetingUrl,normalizeMeetingLinks,nextLang,serverBootstrap,get serverState(){return serverState;},get serverMode(){return serverMode;},get inTelegramContext(){return inTelegramContext;},get webglOk(){return webglOk;},get knownServerIds(){return knownServerIds;},esc,
-  doClock,renderDashboardAttendance,get clockBusy(){return clockBusy;},
+  doClock,renderDashboardAttendance,get clockBusy(){return clockBusy;},createCompanyFrom,switchCompany,transferAdmin,get serverMyCompanies(){return serverMyCompanies;},
   setServerRoleForTest(role,employeeClientKey){serverMode=true;serverCompany={id:'test-company',name:'Uji',slug:'uji'};
     serverMe={role,status:'active',member_id:'test-member',employee_client_key:employeeClientKey||''};renderAll();},
   setAttendanceForTest(a){serverAttendance=a;renderServerPanel();},
