@@ -105,6 +105,14 @@ tetap demo lokal (chat/tugas agent memakai respons mock).
   jadwal, dan link Drive.
 - **Jadwal otomatis agent** diatur HO/admin (harian pada jam zona waktu
   perusahaan, atau tiap N jam) di tabel `agent_schedules`.
+- **Batas jawaban AI harian fleksibel** diatur HO/admin perusahaan sendiri
+  di Pengaturan → Batas Jawaban AI (awal 100/hari, angka bebas, 0 = tanpa
+  batas; migrasi `20261219000000`). Yang dihitung hanya jawaban karyawan
+  AI/Asisten AI yang memakai API key perusahaan (chat + tugas agent),
+  diperiksa atomik di server menurut zona waktu perusahaan; chat antar
+  karyawan manusia dan tes koneksi tidak dihitung. Batas tercapai: AI
+  berhenti sampai besok, pengguna melihat pesan jelas, HO/admin diberi
+  tahu lewat Telegram sekali per hari.
 - **Google Drive**: link folder Drive admin diatur HO/admin di Pengaturan,
   ditampilkan ke anggota di tab Asisten AI. Hanya link
   `drive.google.com`/`docs.google.com` yang diterima; hasil agent tidak
