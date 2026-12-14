@@ -288,16 +288,59 @@ async function callAiWith(settings: { baseUrl: string; model: string; apiKey: st
   return String(text).trim();
 }
 async function callCompanyAi(companyId: string,
-  messages: { role: string; content: string }[]): Promise<string> {
-  if (AI_MOCK) return callAiWith({ baseUrl: "", model: "mock", apiKey: "" }, messages);
-  const row = await aiSecretRow(companyId);
-  if (!row) throw new Error("AI_NOT_CONFIGURED");
-  // Validasi ulang host tersimpan SEBELUM dekripsi (baris lama mungkin
-  // menunjuk host yang kini tidak diizinkan).
-  const { baseUrl } = resolveProvider(row.provider, row.base_url);
-  return callAiWith({ baseUrl, model: row.model,
-    apiKey: await decryptAiKey(row.api_key_ciphertext) }, messages);
+  messages: { role: string; content: string }[]):
+  Promise<{ reply: string; usage: any }> {
+  // Siapkan tujuan + key dulu: perusahaan tanpa API key tidak menghabiskan
+  // jatah harian. Tes koneksi memakai callAiWith langsung dan TIDAK
+  // dihitung; yang dihitung hanya jawaban AI ke pengguna/tugas.
+  let settings: { baseUrl: string; model: string; apiKey: string } | null = null;
+  if (!AI_MOCK) {
+    const row = await aiSecretRow(companyId);
+    if (!row) throw new Error("AI_NOT_CONFIGURED");
+    // Validasi ulang host tersimpan SEBELUM dekripsi (baris lama mungkin
+    // menunjuk host yang kini tidak diizinkan).
+    const { baseUrl } = resolveProvider(row.provider, row.base_url);
+    settings = { baseUrl, model: row.model,
+      apiKey: await decryptAiKey(row.api_key_ciphertext) };
+  }
+  // Batas jawaban AI harian per perusahaan (diatur HO/admin, 0 = tanpa
+  // batas). Klaim atomik di server sebelum memanggil provider; chat antar
+  // karyawan manusia tidak pernah lewat sini dan tidak dihitung.
+  const usage = await rpc("vo_claim_ai_reply", { p_company_id: companyId });
+  if (!usage?.allowed) {
+    if (usage?.notify_admin) await notifyAiLimitAdmins(companyId, usage);
+    throw new Error(`AI_DAILY_LIMIT_REACHED:${usage?.limit ?? 0}`);
+  }
+  try {
+    const reply = AI_MOCK
+      ? await callAiWith({ baseUrl: "", model: "mock", apiKey: "" }, messages)
+      : await callAiWith(settings!, messages);
+    if (usage.notify_admin) await notifyAiLimitAdmins(companyId, usage);
+    return { reply, usage };
+  } catch (e) {
+    // Provider gagal = tidak ada jawaban terkirim, jatah dilepas lagi.
+    await rpc("vo_release_ai_reply",
+      { p_company_id: companyId, p_usage_date: usage.usage_date }).catch(() => {});
+    throw e;
+  }
 }
+// Beri tahu HO/admin sekali per hari saat batas jawaban AI tercapai.
+async function notifyAiLimitAdmins(companyId: string, usage: any) {
+  const [company, admins] = await Promise.all([
+    q("companies", `id=eq.${companyId}&select=name`).then((r: any) => r[0]),
+    q("members",
+      `company_id=eq.${companyId}&status=eq.active&role=in.(ho,admin)&select=telegram_id`),
+  ]).catch(() => [null, []]);
+  const text = `🤖 Batas jawaban AI hari ini tercapai di ${company?.name ?? "perusahaanmu"} ` +
+    `(${usage.used}/${usage.limit}). Karyawan AI berhenti menjawab sampai besok. ` +
+    `HO/admin bisa menaikkan batasnya di Pengaturan → Batas Jawaban AI, ` +
+    `atau isi 0 untuk tanpa batas.`;
+  for (const a of admins) await notify(a.telegram_id, text);
+}
+const aiLimitMessage = (limit: unknown) =>
+  `Batas jawaban AI hari ini tercapai (${limit}/${limit}). ` +
+  `Karyawan AI berhenti menjawab sampai besok; HO/admin bisa menaikkan ` +
+  `batasnya di Pengaturan.`;
 async function findAgent(companyId: string, agentClientKey: string) {
   const rows = await q("employees",
     `company_id=eq.${companyId}&client_key=eq.${encodeURIComponent(agentClientKey)}&is_agent=eq.true&archived_at=is.null&select=*`);
@@ -313,7 +356,7 @@ async function runAgentTask(company: any, task: any, agent: any, requester: any)
   await db(`tasks?id=eq.${task.id}`, { method: "PATCH",
     body: JSON.stringify({ status: "doing", run_error: "" }) });
   try {
-    const reply = await callCompanyAi(company.id, [
+    const { reply } = await callCompanyAi(company.id, [
       { role: "system", content: agentSystem(agent) },
       { role: "user", content: task.title },
     ]);
@@ -328,7 +371,11 @@ async function runAgentTask(company: any, task: any, agent: any, requester: any)
     await log(company.id, requester?.id ?? null, "agent_task_done");
     return done;
   } catch (e) {
-    const msg = String((e as Error)?.message ?? e).slice(0, 300);
+    const raw = String((e as Error)?.message ?? e);
+    // Batas harian tampil sebagai pesan jelas di papan tugas, bukan kode.
+    const msg = (raw.startsWith("AI_DAILY_LIMIT_REACHED")
+      ? aiLimitMessage(raw.split(":")[1] ?? "")
+      : raw).slice(0, 300);
     await db(`tasks?id=eq.${task.id}`, { method: "PATCH",
       body: JSON.stringify({ status: "todo", run_error: msg }) });
     await log(company.id, requester?.id ?? null, "agent_task_failed");
@@ -485,7 +532,7 @@ async function companyState(company: any, me: any) {
     }).format(new Date());
   }
   const [divs, emps, tasks, anns, members, attendance, aiRow, schedules,
-    decorRows, sites, jobs, workerStatus, tracks, chatRows] = await Promise.all([
+    decorRows, sites, jobs, workerStatus, tracks, chatRows, aiUsageRows] = await Promise.all([
     q("divisions", `company_id=eq.${cid}&order=sort.asc&select=*`),
     q("employees", `company_id=eq.${cid}&archived_at=is.null&order=created_at.asc&select=*`),
     q("tasks", `company_id=eq.${cid}&order=created_at.desc&select=*`),
@@ -502,6 +549,9 @@ async function companyState(company: any, me: any) {
     musicTracks(cid),
     // Riwayat chat umum: 100 pesan terakhir, ditampilkan urut lama -> baru.
     q("chat_messages", `company_id=eq.${cid}&order=created_at.desc&limit=100&select=id,sender_name,sender_client_key,mention_client_key,body,created_at`),
+    // Pemakaian jawaban AI hari ini (zona waktu perusahaan). catch agar
+    // bootstrap tidak ikut gagal bila migrasi batas AI belum terpasang.
+    q("company_ai_usage", `company_id=eq.${cid}&usage_date=eq.${workDate}&limit=1&select=reply_count,usage_date`).catch(() => []),
   ]);
   const decor: Record<string, any> = {};
   for (const d of decorRows)
@@ -514,8 +564,12 @@ async function companyState(company: any, me: any) {
       google_drive_url: company.google_drive_url ?? "",
       meeting_whatsapp_url: company.meeting_whatsapp_url ?? "",
       meeting_telegram_url: company.meeting_telegram_url ?? "",
-      meeting_zoom_url: company.meeting_zoom_url ?? "" },
-    ai: aiStatus(aiRow[0]),
+      meeting_zoom_url: company.meeting_zoom_url ?? "",
+      ai_daily_limit: company.ai_daily_limit ?? 100 },
+    ai: { ...aiStatus(aiRow[0]),
+      daily_limit: company.ai_daily_limit ?? 100,
+      used_today: aiUsageRows[0]?.reply_count ?? 0,
+      usage_date: workDate },
     agent_schedules: schedules,
     music_tracks: tracks,
     operator_sites: sites,
@@ -1091,7 +1145,7 @@ Deno.serve(async (req: Request) => {
         const tables = ["companies", "members", "divisions", "employees", "tasks",
           "announcements", "attendance", "activity_log",
           "agent_schedules", "agent_messages", "music_tracks", "room_decor",
-          "operator_sites", "operator_jobs"];
+          "operator_sites", "operator_jobs", "company_ai_usage"];
         const backup: Record<string, unknown> = {
           exported_at: new Date().toISOString(), company_id: cid,
         };
@@ -1109,7 +1163,10 @@ Deno.serve(async (req: Request) => {
         const me = await requireActive(payload.company_id, tid);
         if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
         const row = await aiSecretRow(payload.company_id);
+        const company = (await q("companies",
+          `id=eq.${payload.company_id}&select=ai_daily_limit,timezone`))[0];
         return json({ ok: true, ai: aiStatus(row),
+          ai_daily_limit: company?.ai_daily_limit ?? 100,
           base_url: row?.provider === "custom" ? row.base_url : "" });
       }
 
@@ -1170,6 +1227,46 @@ Deno.serve(async (req: Request) => {
           { method: "DELETE" });
         await log(payload.company_id, me.id, "ai_settings_deleted");
         return json({ ok: true, ai: aiStatus(null) });
+      }
+
+      // Batas jawaban AI harian fleksibel: HO/admin perusahaan mengatur
+      // sendiri (angka bebas; 0 = tanpa batas). Terpisah dari API key,
+      // jadi bisa diubah tanpa menyentuh provider/model/key.
+      case "save_ai_daily_limit": {
+        const me = await requireActive(payload.company_id, tid);
+        if (!isAdmin(me)) throw new Error("ADMIN_ONLY");
+        const limit = Number(payload.ai_daily_limit);
+        if (!Number.isInteger(limit) || limit < 0 || limit > 1000000)
+          throw new Error("AI_DAILY_LIMIT_INVALID");
+        const company = (await q("companies",
+          `id=eq.${payload.company_id}&select=timezone`))[0];
+        await db(`companies?id=eq.${payload.company_id}`, { method: "PATCH",
+          body: JSON.stringify({ ai_daily_limit: limit }) });
+        // Bila batas baru masih di atas pemakaian hari ini, bersihkan
+        // tanda notifikasi agar pencapaian berikutnya memberi tahu lagi.
+        let workDate: string;
+        try {
+          workDate = new Intl.DateTimeFormat("en-CA", {
+            timeZone: company?.timezone || "Asia/Jakarta",
+            year: "numeric", month: "2-digit", day: "2-digit",
+          }).format(new Date());
+        } catch {
+          workDate = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Jakarta",
+            year: "numeric", month: "2-digit", day: "2-digit",
+          }).format(new Date());
+        }
+        const usageRows = await q("company_ai_usage",
+          `company_id=eq.${payload.company_id}&usage_date=eq.${workDate}&limit=1&select=reply_count`)
+          .catch(() => []);
+        const usedToday = usageRows[0]?.reply_count ?? 0;
+        if (limit === 0 || usedToday < limit)
+          await db(`company_ai_usage?company_id=eq.${payload.company_id}` +
+              `&usage_date=eq.${workDate}`, { method: "PATCH",
+            body: JSON.stringify({ limit_notified_at: null }) }).catch(() => {});
+        await log(payload.company_id, me.id, "ai_daily_limit_saved");
+        return json({ ok: true, ai_daily_limit: limit,
+          used_today: usedToday, usage_date: workDate });
       }
 
       case "save_drive_link": {
@@ -1269,7 +1366,7 @@ Deno.serve(async (req: Request) => {
         const history = await q("agent_messages",
           `company_id=eq.${payload.company_id}&agent_client_key=eq.${encodeURIComponent(agent.client_key)}` +
           `&member_id=eq.${me.id}&order=created_at.desc&limit=10&select=role,body`);
-        const reply = await callCompanyAi(payload.company_id, [
+        const { reply, usage } = await callCompanyAi(payload.company_id, [
           { role: "system", content: agentSystem(agent) },
           ...history.reverse().map((m: any) => ({ role: m.role, content: m.body })),
           { role: "user", content: message },
@@ -1280,7 +1377,9 @@ Deno.serve(async (req: Request) => {
           { company_id: payload.company_id, agent_client_key: agent.client_key,
             member_id: me.id, role: "assistant", body: reply.slice(0, 8000) },
         ]) });
-        return json({ ok: true, agent_id: agent.client_key, reply });
+        return json({ ok: true, agent_id: agent.client_key, reply,
+          ai_usage: { daily_limit: usage.limit, used_today: usage.used,
+            usage_date: usage.usage_date } });
       }
 
       case "run_agent_task": {
