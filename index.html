@@ -567,6 +567,12 @@
           <button class="danger" id="btn-ai-delete">Hapus Key</button>
         </div>
         <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+        <h2>🤖 Batas Jawaban AI (HO/Admin)</h2>
+        <label>Batas jawaban AI per hari</label>
+        <input id="ai-daily-limit" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="100">
+        <p class="muted" id="ai-usage-note">Yang dihitung hanya jawaban karyawan AI/Asisten AI yang memakai API key perusahaan. Chat antar karyawan manusia tidak dihitung. Isi 0 untuk tanpa batas.</p>
+        <button class="primary" id="btn-ai-limit-save" style="margin-top:8px;width:100%">Simpan Batas AI</button>
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
         <h2>📁 Google Drive Admin</h2>
         <label>Link folder Google Drive</label>
         <input id="drive-url" placeholder="https://drive.google.com/…" autocomplete="off">
@@ -1639,8 +1645,13 @@ function renderAi(){
   $('drive-link').classList.toggle('hidden',!drive);
   if(drive)$('drive-link').href=drive;
   $('drive-note').textContent=drive?'Dokumen bersama perusahaan ada di Google Drive admin.':'Link folder Drive belum diatur. Atur di Pengaturan (HO/admin).';
+  const aiLimit=serverAi.daily_limit==null?100:Number(serverAi.daily_limit);
+  const aiUsed=Number(serverAi.used_today||0);
+  const aiUsageText=aiLimit===0
+    ?('Jawaban AI hari ini: '+aiUsed+' (tanpa batas).')
+    :('Jawaban AI hari ini: '+aiUsed+'/'+aiLimit+'.');
   $('ai-status-note').textContent=serverMode
-    ?(serverAi.configured?('AI terpasang: '+serverAi.provider+' • '+serverAi.model+'. Total karyawan manusia + AI maks 12, campuran fleksibel.')
+    ?(serverAi.configured?('AI terpasang: '+serverAi.provider+' • '+serverAi.model+'. Total karyawan manusia + AI maks 12, campuran fleksibel. '+aiUsageText)
       :'API key AI belum terpasang. HO/admin memasangnya di Pengaturan.')
     :'Chat/tugas agent memakai respons contoh. API key sungguhan hanya dipasang HO/admin di Pengaturan saat terhubung server.';
   // Pengaturan key + Drive khusus HO/admin server.
@@ -1653,6 +1664,16 @@ function renderAi(){
     if(serverAi.provider)$('ai-provider').value=serverAi.provider;
     if(serverAi.model&&!$('ai-model').value)$('ai-model').value=serverAi.model;
     $('ai-base-wrap').classList.toggle('hidden',$('ai-provider').value!=='custom');
+    // Nilai batas mengikuti perusahaan yang sedang dibuka; jangan timpa
+    // ketikan HO/admin yang belum disimpan di perusahaan yang sama.
+    const limitInput=$('ai-daily-limit');
+    if(limitInput.dataset.companyId!==(serverCompany&&serverCompany.id)){
+      limitInput.value=aiLimit;
+      limitInput.dataset.companyId=serverCompany?serverCompany.id:'';
+    }
+    $('ai-usage-note').textContent=aiUsageText+
+      ' Yang dihitung hanya jawaban karyawan AI/Asisten AI yang memakai API key perusahaan.'+
+      ' Chat antar karyawan manusia tidak dihitung. Isi 0 untuk tanpa batas.';
     if(drive&&!$('drive-url').value)$('drive-url').value=drive;
   }
 }
@@ -2148,6 +2169,8 @@ $('ai-chat-form').addEventListener('submit',async ev=>{
     if(serverMode&&serverCompany){
       const d=await api('chat_agent',{company_id:serverCompany.id,agent_id:ag.id,message:text});
       reply=d.reply;
+      if(d.ai_usage){serverAi.daily_limit=d.ai_usage.daily_limit;
+        serverAi.used_today=d.ai_usage.used_today;}
     }else reply='[mock AI] Siap, saya bantu: '+text;
     S.agentChat.push({id:uid(),from:'🤖 '+ag.name,text:reply,at:Date.now()});
     if(actor){if(actor.bubble)actor.group.remove(actor.bubble);
@@ -2213,7 +2236,7 @@ $('btn-ai-save').onclick=async()=>{
     const d=await api('save_ai_settings',{company_id:serverCompany.id,
       provider:$('ai-provider').value,base_url:$('ai-base-url').value.trim(),
       model:$('ai-model').value.trim(),api_key:keyInput.value.trim()});
-    serverAi=d.ai; toast('API key tersimpan di server');
+    serverAi={...serverAi,...d.ai}; toast('API key tersimpan di server');
   }catch(e){toast('Gagal: '+e.message);}
   keyInput.value=''; renderAi();
 };
@@ -2232,7 +2255,24 @@ $('btn-ai-delete').onclick=async()=>{
   if(!confirm('Hapus API key perusahaan dari server?'))return;
   try{
     const d=await api('delete_ai_settings',{company_id:serverCompany.id});
-    serverAi=d.ai; $('ai-api-key').value=''; renderAi(); toast('API key dihapus');
+    serverAi={...serverAi,...d.ai}; $('ai-api-key').value=''; renderAi(); toast('API key dihapus');
+  }catch(e){toast('Gagal: '+e.message);}
+};
+$('btn-ai-limit-save').onclick=async()=>{
+  try{
+    if(!isServerAdmin())throw new Error('Hanya HO/admin server yang bisa mengatur batas AI');
+    const limit=Number($('ai-daily-limit').value);
+    if(!Number.isInteger(limit)||limit<0||limit>1000000)
+      throw new Error('Batas harus angka 0 atau lebih (0 = tanpa batas)');
+    const d=await api('save_ai_daily_limit',{company_id:serverCompany.id,
+      ai_daily_limit:limit});
+    serverAi.daily_limit=d.ai_daily_limit; serverAi.used_today=d.used_today;
+    if(serverCompany)serverCompany.ai_daily_limit=d.ai_daily_limit;
+    $('ai-daily-limit').value=d.ai_daily_limit;
+    $('ai-daily-limit').dataset.companyId=serverCompany?serverCompany.id:'';
+    renderAi();
+    toast(d.ai_daily_limit===0?'Batas AI disimpan: tanpa batas'
+      :'Batas AI disimpan: '+d.ai_daily_limit+' jawaban per hari');
   }catch(e){toast('Gagal: '+e.message);}
 };
 $('btn-drive-save').onclick=async()=>{
@@ -2592,7 +2632,10 @@ async function api(action,payload={}){
     body:JSON.stringify({initData,action,payload})});
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(
-    /FREE_LIMIT/.test(data.error||'')
+    /AI_DAILY_LIMIT_REACHED/.test(data.error||'')
+      ?('Batas jawaban AI hari ini tercapai ('+(String(data.error).split(':')[1]||'')+
+        '). Karyawan AI berhenti menjawab sampai besok; HO/admin bisa menaikkan batasnya di Pengaturan.')
+      :/FREE_LIMIT/.test(data.error||'')
       ?'Total karyawan manusia + AI maksimal 12'
       :(data.error||('HTTP '+res.status)));
   return data;
