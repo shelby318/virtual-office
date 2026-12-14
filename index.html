@@ -264,13 +264,13 @@
       <p class="muted">Pilih layanan rapat perusahaan. Tombol hanya aktif bila link sudah diatur HO/admin.</p>
       <div class="meeting-links">
         <a id="meeting-whatsapp-link" class="meeting-link meeting-wa disabled" aria-disabled="true">
-          <span class="meeting-icon">💬</span><span>WhatsApp<small id="meeting-whatsapp-status">Belum diatur HO/admin</small></span>
+          <span class="meeting-icon">💬</span><span>WhatsApp<small id="meeting-whatsapp-status"></small></span>
         </a>
         <a id="meeting-telegram-link" class="meeting-link meeting-tg disabled" aria-disabled="true">
-          <span class="meeting-icon">✈️</span><span>Telegram<small id="meeting-telegram-status">Belum diatur HO/admin</small></span>
+          <span class="meeting-icon">✈️</span><span>Telegram<small id="meeting-telegram-status"></small></span>
         </a>
         <a id="meeting-zoom-link" class="meeting-link meeting-zoom disabled" aria-disabled="true">
-          <span class="meeting-icon">📹</span><span>Zoom<small id="meeting-zoom-status">Belum diatur HO/admin</small></span>
+          <span class="meeting-icon">📹</span><span>Zoom<small id="meeting-zoom-status"></small></span>
         </a>
       </div>
       <form id="meeting-form" class="form-box">
@@ -386,16 +386,18 @@
       <div id="schedule-list" style="margin-top:10px"></div>
       <button id="btn-run-due" style="margin-top:8px">▶ Jalankan Jadwal Jatuh Tempo</button>
 
-      <h2 style="margin-top:18px">📁 Dokumen Google Drive</h2>
-      <p class="muted" id="drive-note">Link folder Drive admin belum diatur.</p>
-      <a id="drive-link" href="#" target="_blank" rel="noopener" class="hidden">Buka Google Drive Perusahaan</a>
+      <div id="drive-box" class="hidden">
+        <h2 style="margin-top:18px">📁 Dokumen Google Drive</h2>
+        <p class="muted" id="drive-note"></p>
+        <a id="drive-link" href="#" target="_blank" rel="noopener" class="hidden">Buka Google Drive Perusahaan</a>
+      </div>
     </div>
 
     <!-- OPERATOR WEB -->
     <div class="tab-page" id="page-operator">
       <h2 data-i18n="opTitle">🖥️ Ruang Operator Web</h2>
       <p class="muted" id="operator-note">Browser agent tidak berjalan di Supabase. Tugas masuk antrean dan dikerjakan worker browser eksternal admin; tanpa worker terhubung, tugas tetap antre.</p>
-      <p class="muted" id="worker-status">Worker eksternal: belum terhubung.</p>
+      <p class="muted" id="worker-status"></p>
       <div class="row"><span class="grow" style="font-weight:700">Agent Operator</span>
         <button class="primary small" id="btn-add-operator">+ Agent Operator</button></div>
       <form id="operator-form" class="form-box hidden">
@@ -504,11 +506,11 @@
         <button id="btn-export" data-i18n="export">⬇ Ekspor JSON</button>
         <button id="btn-import" data-i18n="import">⬆ Impor JSON</button>
         <input type="file" id="import-file" accept="application/json,.json" class="hidden">
-        <button id="btn-reset" class="danger" data-i18n="reset">Atur Ulang Demo</button>
+        <button id="btn-reset" class="danger" data-i18n="reset">Atur Ulang</button>
       </div>
       <div id="server-panel" class="hidden">
         <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
-        <h2>☁️ Server (Tahap 2)</h2>
+        <h2>☁️ Server Perusahaan</h2>
         <p class="muted" id="server-status">Menghubungkan…</p>
         <div id="server-create" class="hidden">
           <label>Nama perusahaan baru</label><input id="srv-company-name" maxlength="80" placeholder="Nama perusahaan">
@@ -555,8 +557,7 @@
         <input id="drive-url" placeholder="https://drive.google.com/…" autocomplete="off">
         <button class="primary" id="btn-drive-save" style="margin-top:8px;width:100%">Simpan Link Drive</button>
       </div>
-      <p class="muted" data-i18n="saveNote">Semua perubahan tersimpan otomatis di perangkat ini (localStorage).</p>
-      <p class="muted" data-i18n="stageNote">Tahap 4: Sunda/Jawa, musik MP3, dekorasi, dan Ruang Operator Web (worker eksternal).</p>
+      <p class="muted" data-i18n="saveNote">Semua perubahan tersimpan otomatis.</p>
     </div>
   </aside>
 </main>
@@ -587,7 +588,7 @@
 </script>
 <div id="guide"><div class="sheet">
   <h2>👋 Virtual Office</h2>
-  <p data-i18n="guideText">Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.</p>
+  <p data-i18n="guideText">Selamat datang di kantor virtual perusahaanmu. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan menu di samping untuk tugas, pengumuman, absensi, dan chat. Data tiap perusahaan terpisah dan hanya bisa dilihat anggota perusahaan itu.</p>
   <button class="primary" id="guide-ok" style="width:100%" data-i18n="guideOk">Mulai</button>
 </div></div>
 
@@ -705,10 +706,10 @@ const empById=id=>S.employees.find(e=>e.id===id);
 
 /* ---------- Bahasa ---------- */
 const L={
- id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Laki-laki',female:'Perempuan',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Semua perubahan tersimpan otomatis di perangkat ini (localStorage).',stageNote:'Tahap 4: Sunda/Jawa, musik MP3, dekorasi, dan Ruang Operator Web (worker eksternal).',guideText:'Ini demo kantor virtual 3D satu perusahaan. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan tab di samping untuk tugas, pengumuman, dan chat. Semua data contoh fiktif dan tersimpan di perangkat ini.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Demo diatur ulang',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Ruang Operator Web',musicTitle:'🎵 Pemutar Musik Ruangan',decorTitle:'🛋️ Editor Dekorasi Ruangan',queued:'Antre',running:'Dikerjakan',failed:'Gagal'},
- en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fGender:'Gender',male:'Male',female:'Female',genderL:'Gender',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset Demo',saveNote:'All changes are saved automatically on this device (localStorage).',stageNote:'Stage 4: Sundanese/Javanese, MP3 music, decor, and Web Operator Room (external worker).',guideText:'This is a 3D virtual office demo for one company. Drag to rotate the camera, tap an avatar to see employee details, and use the side tabs for tasks, announcements, and chat. All sample data is fictional and stored on this device.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Demo has been reset',tabOperator:'🖥️ Web Operator',tabMusic:'🎵 Music & Decor',opTitle:'🖥️ Web Operator Room',musicTitle:'🎵 Room Music Player',decorTitle:'🛋️ Room Decor Editor',queued:'Queued',running:'Running',failed:'Failed'},
- su:{hint:'Geser pikeun muter • cubit/scroll pikeun zoom • ketuk avatar pikeun detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Béwara',tabChat:'Obrolan',tabSet:'Setélan',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Rohangan Operator Web',musicTitle:'🎵 Pamuter Musik Rohangan',decorTitle:'🛋️ Editor Dekorasi Rohangan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Ngaran',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Téma avatar',fGender:'Jenis kelamin',male:'Lalaki',female:'Awéwé',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas ayeuna',privacyNote:'WhatsApp jeung email bisa katempo ku sakabéh karyawan di pausahaan anu sarua.',save:'Simpen',cancel:'Bolaykeun',divName:'Ngaran divisi',taskTitle:'Papan Tugas',search:'Téangan tugas',newTask:'Tugas anyar',add:'Tambahkeun',assignee:'Ditugaskeun ka',annTitle:'Papan Béwara',annNew:'Béwara anyar',annPost:'Pasang Béwara',chatTitle:'Obrolan Umum Kantor',chatAs:'Kirim salaku',chatMention:'Sebut karyawan (avatarna bakal ngadeukeutan)',chatMsg:'Pesen',send:'Kirim',setTitle:'Setélan Pausahaan',compName:'Ngaran pausahaan',compColor:'Warna téma pausahaan',quality:'Kualitas tampilan',qHigh:'Luhur',qLow:'Énténg (HP lemah)',language:'Basa',export:'⬇ Ékspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Démo',saveNote:'Sakabéh parobahan kasimpen otomatis dina alat ieu (localStorage).',stageNote:'Tahap 4: Sunda/Jawa, musik MP3, dekorasi, jeung Rohangan Operator Web (worker éksternal).',guideText:'Ieu démo kantor virtual 3D hiji pausahaan. Geser pikeun muter kaméra, ketuk avatar pikeun ningali data karyawan, jeung paké tab di gigir pikeun tugas, béwara, jeung obrolan.',guideOk:'Mimitian',fullscreen:'Layar Pinuh',exitFs:'Kaluar Layar Pinuh',sub:'Kantor virtual pausahaan',online:'online',edit:'Robah',del:'Hapus',close:'Tutup',none:'— euweuh —',todo:'Can',doing:'Dipigawé',done:'Réngsé',queued:'Antre',running:'Dipigawé',failed:'Gagal',allDiv:'Sakabéh divisi',noMention:'Teu nyebut saha waé',saved:'Kasimpen',confirmDel:'Hapus data ieu?',divHasEmp:'Divisi masih aya karyawan, pindahkeun heula.',addEmpT:'Tambah Karyawan',editEmpT:'Robah Karyawan',addDivT:'Tambah Divisi',editDivT:'Robah Divisi',taskNow:'Tugas ayeuna',statusL:'Status',importOk:'Data hasil diimpor',importBad:'File JSON teu valid',resetOk:'Démo diatur ulang'},
- jv:{hint:'Geser kanggo muter • cubit/scroll kanggo zoom • tutul avatar kanggo detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Wara-wara',tabChat:'Obrolan',tabSet:'Setelan',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Ruang Operator Web',musicTitle:'🎵 Pamuter Musik Ruang',decorTitle:'🛋️ Editor Dekorasi Ruang',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Jeneng',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Lanang',female:'Wadon',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saiki',privacyNote:'WhatsApp lan email bisa dideleng kabeh karyawan ing perusahaan sing padha.',save:'Simpen',cancel:'Batal',divName:'Jeneng divisi',taskTitle:'Papan Tugas',search:'Golek tugas',newTask:'Tugas anyar',add:'Tambah',assignee:'Ditugasake marang',annTitle:'Papan Wara-wara',annNew:'Wara-wara anyar',annPost:'Pasang Wara-wara',chatTitle:'Obrolan Umum Kantor',chatAs:'Kirim minangka',chatMention:'Sebut karyawan (avataré bakal nyedhaki)',chatMsg:'Pesen',send:'Kirim',setTitle:'Setelan Perusahaan',compName:'Jeneng perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Dhuwur',qLow:'Entheng (HP ringkih)',language:'Basa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang Demo',saveNote:'Kabeh owah-owahan kesimpen otomatis ing piranti iki (localStorage).',stageNote:'Tahap 4: Sunda/Jawa, musik MP3, dekorasi, lan Ruang Operator Web (worker eksternal).',guideText:'Iki demo kantor virtual 3D siji perusahaan. Geser kanggo muter kamera, tutul avatar kanggo ndeleng data karyawan, lan gunakake tab ing sisih kanggo tugas, wara-wara, lan obrolan.',guideOk:'Miwiti',fullscreen:'Layar Kebak',exitFs:'Metu Layar Kebak',sub:'Kantor virtual perusahaan',online:'online',edit:'Owahi',del:'Busak',close:'Tutup',none:'— ora ana —',todo:'Durung',doing:'Digarap',done:'Rampung',queued:'Antre',running:'Digarap',failed:'Gagal',allDiv:'Kabeh divisi',noMention:'Ora nyebut sapa wae',saved:'Kesimpen',confirmDel:'Busak data iki?',divHasEmp:'Divisi isih ana karyawan, pindhah dhisik.',addEmpT:'Tambah Karyawan',editEmpT:'Owahi Karyawan',addDivT:'Tambah Divisi',editDivT:'Owahi Divisi',taskNow:'Tugas saiki',statusL:'Status',importOk:'Data kasil diimpor',importBad:'File JSON ora valid',resetOk:'Demo diatur ulang'}
+ id:{hint:'Geser untuk memutar • cubit/scroll untuk zoom • ketuk avatar untuk detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Pengumuman',tabChat:'Chat',tabSet:'Pengaturan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Nama',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Laki-laki',female:'Perempuan',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saat ini',privacyNote:'WhatsApp dan email dapat dilihat semua karyawan di perusahaan yang sama.',save:'Simpan',cancel:'Batal',divName:'Nama divisi',taskTitle:'Papan Tugas',search:'Cari tugas',newTask:'Tugas baru',add:'Tambah',assignee:'Ditugaskan ke',annTitle:'Papan Pengumuman',annNew:'Pengumuman baru',annPost:'Pasang Pengumuman',chatTitle:'Chat Umum Kantor',chatAs:'Kirim sebagai',chatMention:'Sebut karyawan (avatarnya akan menghampiri)',chatMsg:'Pesan',send:'Kirim',setTitle:'Pengaturan Perusahaan',compName:'Nama perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Tinggi',qLow:'Ringan (HP lemah)',language:'Bahasa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang',saveNote:'Semua perubahan tersimpan otomatis.',guideText:'Selamat datang di kantor virtual perusahaanmu. Geser untuk memutar kamera, ketuk avatar untuk melihat data karyawan, dan gunakan menu di samping untuk tugas, pengumuman, absensi, dan chat. Data tiap perusahaan terpisah dan hanya bisa dilihat anggota perusahaan itu.',guideOk:'Mulai',fullscreen:'Layar Penuh',exitFs:'Keluar Layar Penuh',sub:'Kantor virtual perusahaan',online:'online',edit:'Ubah',del:'Hapus',close:'Tutup',none:'— tidak ada —',todo:'Belum',doing:'Dikerjakan',done:'Selesai',allDiv:'Semua divisi',noMention:'Tidak menyebut siapa pun',saved:'Tersimpan',confirmDel:'Hapus data ini?',divHasEmp:'Divisi masih berisi karyawan, pindahkan dulu.',addEmpT:'Tambah Karyawan',editEmpT:'Ubah Karyawan',addDivT:'Tambah Divisi',editDivT:'Ubah Divisi',taskNow:'Tugas saat ini',statusL:'Status',importOk:'Data berhasil diimpor',importBad:'File JSON tidak valid',resetOk:'Data diatur ulang',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Ruang Operator Web',musicTitle:'🎵 Pemutar Musik Ruangan',decorTitle:'🛋️ Editor Dekorasi Ruangan',queued:'Antre',running:'Dikerjakan',failed:'Gagal'},
+ en:{hint:'Drag to rotate • pinch/scroll to zoom • tap an avatar for details',tabEmp:'Employees',tabTask:'Tasks',tabAnn:'Announcements',tabChat:'Chat',tabSet:'Settings',empTitle:'Employees & Divisions',addEmp:'+ Employee',addDiv:'+ Division',fName:'Name',fRole:'Position',fDiv:'Division',fTheme:'Avatar theme',fGender:'Gender',male:'Male',female:'Female',genderL:'Gender',fColor:'Color',fStatus:'Status',fTask:'Current task',privacyNote:'WhatsApp and email are visible to all employees in the same company.',save:'Save',cancel:'Cancel',divName:'Division name',taskTitle:'Task Board',search:'Search tasks',newTask:'New task',add:'Add',assignee:'Assigned to',annTitle:'Announcement Board',annNew:'New announcement',annPost:'Post Announcement',chatTitle:'Office General Chat',chatAs:'Send as',chatMention:'Mention an employee (their avatar will walk over)',chatMsg:'Message',send:'Send',setTitle:'Company Settings',compName:'Company name',compColor:'Company theme color',quality:'Display quality',qHigh:'High',qLow:'Light (weak phone)',language:'Language',export:'⬇ Export JSON',import:'⬆ Import JSON',reset:'Reset',saveNote:'All changes are saved automatically.',guideText:'Welcome to your company virtual office. Drag to rotate the camera, tap an avatar to see employee details, and use the side menu for tasks, announcements, attendance, and chat. Each company data is separate and only visible to its members.',guideOk:'Start',fullscreen:'Full Screen',exitFs:'Exit Full Screen',sub:'Company virtual office',online:'online',edit:'Edit',del:'Delete',close:'Close',none:'— none —',todo:'To do',doing:'Doing',done:'Done',allDiv:'All divisions',noMention:'Mention no one',saved:'Saved',confirmDel:'Delete this data?',divHasEmp:'Division still has employees, move them first.',addEmpT:'Add Employee',editEmpT:'Edit Employee',addDivT:'Add Division',editDivT:'Edit Division',taskNow:'Current task',statusL:'Status',importOk:'Data imported successfully',importBad:'Invalid JSON file',resetOk:'Data has been reset',tabOperator:'🖥️ Web Operator',tabMusic:'🎵 Music & Decor',opTitle:'🖥️ Web Operator Room',musicTitle:'🎵 Room Music Player',decorTitle:'🛋️ Room Decor Editor',queued:'Queued',running:'Running',failed:'Failed'},
+ su:{hint:'Geser pikeun muter • cubit/scroll pikeun zoom • ketuk avatar pikeun detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Béwara',tabChat:'Obrolan',tabSet:'Setélan',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Rohangan Operator Web',musicTitle:'🎵 Pamuter Musik Rohangan',decorTitle:'🛋️ Editor Dekorasi Rohangan',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Ngaran',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Téma avatar',fGender:'Jenis kelamin',male:'Lalaki',female:'Awéwé',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas ayeuna',privacyNote:'WhatsApp jeung email bisa katempo ku sakabéh karyawan di pausahaan anu sarua.',save:'Simpen',cancel:'Bolaykeun',divName:'Ngaran divisi',taskTitle:'Papan Tugas',search:'Téangan tugas',newTask:'Tugas anyar',add:'Tambahkeun',assignee:'Ditugaskeun ka',annTitle:'Papan Béwara',annNew:'Béwara anyar',annPost:'Pasang Béwara',chatTitle:'Obrolan Umum Kantor',chatAs:'Kirim salaku',chatMention:'Sebut karyawan (avatarna bakal ngadeukeutan)',chatMsg:'Pesen',send:'Kirim',setTitle:'Setélan Pausahaan',compName:'Ngaran pausahaan',compColor:'Warna téma pausahaan',quality:'Kualitas tampilan',qHigh:'Luhur',qLow:'Énténg (HP lemah)',language:'Basa',export:'⬇ Ékspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang',saveNote:'Sakabéh parobahan kasimpen otomatis.',guideText:'Wilujeng sumping di kantor virtual pausahaan anjeun. Geser pikeun muter kaméra, ketuk avatar pikeun ningali data karyawan, jeung paké ménu di gigir pikeun tugas, béwara, absénsi, jeung obrolan. Data unggal pausahaan kapisah jeung ngan bisa katempo ku anggotana.',guideOk:'Mimitian',fullscreen:'Layar Pinuh',exitFs:'Kaluar Layar Pinuh',sub:'Kantor virtual pausahaan',online:'online',edit:'Robah',del:'Hapus',close:'Tutup',none:'— euweuh —',todo:'Can',doing:'Dipigawé',done:'Réngsé',queued:'Antre',running:'Dipigawé',failed:'Gagal',allDiv:'Sakabéh divisi',noMention:'Teu nyebut saha waé',saved:'Kasimpen',confirmDel:'Hapus data ieu?',divHasEmp:'Divisi masih aya karyawan, pindahkeun heula.',addEmpT:'Tambah Karyawan',editEmpT:'Robah Karyawan',addDivT:'Tambah Divisi',editDivT:'Robah Divisi',taskNow:'Tugas ayeuna',statusL:'Status',importOk:'Data hasil diimpor',importBad:'File JSON teu valid',resetOk:'Data diatur ulang'},
+ jv:{hint:'Geser kanggo muter • cubit/scroll kanggo zoom • tutul avatar kanggo detail',tabEmp:'Karyawan',tabTask:'Tugas',tabAnn:'Wara-wara',tabChat:'Obrolan',tabSet:'Setelan',tabOperator:'🖥️ Operator Web',tabMusic:'🎵 Musik & Dekor',opTitle:'🖥️ Ruang Operator Web',musicTitle:'🎵 Pamuter Musik Ruang',decorTitle:'🛋️ Editor Dekorasi Ruang',empTitle:'Karyawan & Divisi',addEmp:'+ Karyawan',addDiv:'+ Divisi',fName:'Jeneng',fRole:'Jabatan',fDiv:'Divisi',fTheme:'Tema avatar',fGender:'Jenis kelamin',male:'Lanang',female:'Wadon',genderL:'Jenis kelamin',fColor:'Warna',fStatus:'Status',fTask:'Tugas saiki',privacyNote:'WhatsApp lan email bisa dideleng kabeh karyawan ing perusahaan sing padha.',save:'Simpen',cancel:'Batal',divName:'Jeneng divisi',taskTitle:'Papan Tugas',search:'Golek tugas',newTask:'Tugas anyar',add:'Tambah',assignee:'Ditugasake marang',annTitle:'Papan Wara-wara',annNew:'Wara-wara anyar',annPost:'Pasang Wara-wara',chatTitle:'Obrolan Umum Kantor',chatAs:'Kirim minangka',chatMention:'Sebut karyawan (avataré bakal nyedhaki)',chatMsg:'Pesen',send:'Kirim',setTitle:'Setelan Perusahaan',compName:'Jeneng perusahaan',compColor:'Warna tema perusahaan',quality:'Kualitas tampilan',qHigh:'Dhuwur',qLow:'Entheng (HP ringkih)',language:'Basa',export:'⬇ Ekspor JSON',import:'⬆ Impor JSON',reset:'Atur Ulang',saveNote:'Kabeh owah-owahan kesimpen otomatis.',guideText:'Sugeng rawuh ing kantor virtual perusahaan sampeyan. Geser kanggo muter kamera, tutul avatar kanggo ndeleng data karyawan, lan gunakake menu ing sisih kanggo tugas, wara-wara, absensi, lan obrolan. Data saben perusahaan kapisah lan mung bisa dideleng anggotane.',guideOk:'Miwiti',fullscreen:'Layar Kebak',exitFs:'Metu Layar Kebak',sub:'Kantor virtual perusahaan',online:'online',edit:'Owahi',del:'Busak',close:'Tutup',none:'— ora ana —',todo:'Durung',doing:'Digarap',done:'Rampung',queued:'Antre',running:'Digarap',failed:'Gagal',allDiv:'Kabeh divisi',noMention:'Ora nyebut sapa wae',saved:'Kesimpen',confirmDel:'Busak data iki?',divHasEmp:'Divisi isih ana karyawan, pindhah dhisik.',addEmpT:'Tambah Karyawan',editEmpT:'Owahi Karyawan',addDivT:'Tambah Divisi',editDivT:'Owahi Divisi',taskNow:'Tugas saiki',statusL:'Status',importOk:'Data kasil diimpor',importBad:'File JSON ora valid',resetOk:'Data diatur ulang'}
 };
 const t=k=>(L[S.lang]||L.id)[k]||L.id[k]||k;
 const LANGS=['id','en','su','jv'];
@@ -1548,12 +1549,22 @@ function renderMeeting(){
     if(document.activeElement!==input)input.value=url;
   }
   const admin=canManageMeeting();
+  // Tombol rapat yang linknya kosong hanya terlihat HO/admin (yang bisa
+  // mengaturnya); karyawan biasa hanya melihat tombol yang sudah aktif.
+  let anyActive=false;
+  for(const kind of Object.keys(labels)){
+    const has=!!links[kind]; if(has)anyActive=true;
+    $('meeting-'+kind+'-link').classList.toggle('hidden',!has&&!admin);
+  }
+  $('meeting-admin-note').dataset.empty=(!anyActive&&!admin)?'1':'';
   $('meeting-form').classList.toggle('hidden',!admin);
   $('meeting-admin-note').textContent=admin?''
-    :'Link rapat hanya bisa diubah HO/admin. Kamu tetap bisa membuka tombol yang sudah aktif.';
+    :($('meeting-admin-note').dataset.empty
+      ?'Link rapat perusahaan belum tersedia. Minta HO/admin mengaturnya.'
+      :'Link rapat hanya bisa diubah HO/admin. Kamu tetap bisa membuka tombol yang sudah aktif.');
   $('meeting-form-note').textContent=serverMode
     ?'Link tersimpan di server perusahaan dan terlihat sama oleh semua anggota. Kosongkan untuk menghapus link.'
-    :'Mode demo lokal: link tersimpan di perangkat ini. Kosongkan untuk menghapus link.';
+    :'Link tersimpan untuk perusahaan ini. Kosongkan untuk menghapus link.';
 }
 $('meeting-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
@@ -1607,13 +1618,16 @@ function renderAi(){
       <button class="small danger" data-schedule-del="${esc(x.id)}">${t('del')}</button></div></div>`;
   }).join('')||'<p class="muted">Belum ada jadwal agent.</p>';
   const drive=(serverCompany&&serverCompany.google_drive_url)||S.driveUrl||'';
+  // Bagian Drive hanya tampil bila link sudah ada, atau untuk HO/admin
+  // yang bisa mengaturnya di Pengaturan.
+  $('drive-box').classList.toggle('hidden',!drive&&!isServerAdmin());
   $('drive-link').classList.toggle('hidden',!drive);
   if(drive)$('drive-link').href=drive;
-  $('drive-note').textContent=drive?'Dokumen bersama perusahaan ada di Google Drive admin.':'Link folder Drive admin belum diatur.';
+  $('drive-note').textContent=drive?'Dokumen bersama perusahaan ada di Google Drive admin.':'Link folder Drive belum diatur. Atur di Pengaturan (HO/admin).';
   $('ai-status-note').textContent=serverMode
     ?(serverAi.configured?('AI terpasang: '+serverAi.provider+' • '+serverAi.model+'. Total karyawan manusia + AI maks 12, campuran fleksibel.')
       :'API key AI belum terpasang. HO/admin memasangnya di Pengaturan.')
-    :'Mode demo lokal: chat/tugas agent memakai respons mock. API key sungguhan hanya dipasang HO/admin di Pengaturan saat terhubung server.';
+    :'Chat/tugas agent memakai respons contoh. API key sungguhan hanya dipasang HO/admin di Pengaturan saat terhubung server.';
   // Pengaturan key + Drive khusus HO/admin server.
   const show=isServerAdmin();
   $('ai-settings').classList.toggle('hidden',!show);
@@ -1654,7 +1668,7 @@ function fmtClock(iso){
 function renderAttendanceRecords(){
   const box=$('att-list');if(!box)return;
   if(!(serverMode&&serverCompany)){
-    $('att-note').textContent='Catatan absensi tampil saat terhubung ke perusahaan lewat bot Telegram. Mode demo lokal tidak punya catatan absensi server.';
+    $('att-note').textContent='Catatan absensi tampil saat terhubung ke perusahaan lewat bot Telegram.';
     box.innerHTML='';return;
   }
   $('att-note').textContent='Catatan masuk dan pulang semua karyawan perusahaan (jam menurut perangkat saat tombol absen ditekan).';
@@ -1995,7 +2009,7 @@ async function runAgentTaskUi(task){
       toast('Tugas agent selesai');
     }else{
       task.result='[mock AI] Hasil untuk: '+task.title;
-      task.status='done'; toast('Tugas agent selesai (mock demo)');
+      task.status='done'; toast('Tugas agent selesai (contoh)');
     }
   }catch(e){task.status='todo';task.run_error=e.message;toast('Agent gagal: '+e.message);}
   save(); renderTasks();
@@ -2170,7 +2184,7 @@ $('btn-run-due').onclick=async()=>{
       const d=await api('run_due_schedules',{company_id:serverCompany.id});
       toast(d.results.length?('Jadwal dijalankan: '+d.results.length):'Tidak ada jadwal jatuh tempo');
       await serverBootstrap();
-    }else toast('Jadwal otomatis berjalan di server; demo lokal tidak menjalankannya.');
+    }else toast('Jadwal otomatis berjalan di server perusahaan.');
   }catch(e){toast('Gagal: '+e.message);}
 };
 /* Pengaturan API key + Drive: key TIDAK PERNAH masuk state/localStorage/ekspor. */
@@ -2288,8 +2302,16 @@ function renderStage4(){
     ?(serverWorkerConnected
       ?('Worker eksternal terhubung'+(serverWorkerName?': '+serverWorkerName:'')+'.')
       :'Worker eksternal belum terhubung — tugas Operator Web tetap antre.')
-    :'Mode demo lokal: tugas Operator Web masuk antrean mock; worker sungguhan hanya terhubung lewat server.';
+    :'Tugas Operator Web masuk antrean; worker sungguhan hanya terhubung lewat server.';
   $('worker-secret-box').classList.toggle('hidden',!isServerAdmin());
+  // Selama worker belum terhubung, Ruang Operator Web hanya terlihat
+  // HO/admin (yang menghubungkan worker); karyawan biasa tidak melihat
+  // menu yang belum bisa dipakai. Fiturnya tidak dihapus.
+  const hideOperator=serverMode&&!isServerAdmin()&&!serverWorkerConnected;
+  const opTab=document.querySelector('[data-tab="operator"]');
+  if(opTab)opTab.classList.toggle('hidden',hideOperator);
+  if(hideOperator&&$('page-operator').classList.contains('active'))
+    document.querySelector('[data-tab="karyawan"]').click();
 }
 function playTrack(i){
   const tracks=musicTracks(); if(!tracks.length)return;
@@ -2446,7 +2468,7 @@ async function createOperatorTask(instruction,agentId,siteId,existingTask){
     }else{
       S.operatorJobs.unshift({id:'job-'+uid(),instruction,status:'queued',
         agent_client_key:agentId||'',result:'',error:''});
-      toast('Tugas Operator Web masuk antrean (demo)');
+      toast('Tugas Operator Web masuk antrean');
     }
   }catch(e){
     task.operator_status='failed';task.run_error=e.message;
@@ -2530,7 +2552,7 @@ $('import-file').addEventListener('change',async e=>{
   e.target.value='';
 });
 $('btn-reset').onclick=()=>{
-  if(serverMode){toast('Atur Ulang Demo dimatikan di mode server agar data perusahaan aman');return;}
+  if(serverMode){toast('Atur ulang dimatikan di mode server agar data perusahaan aman');return;}
   if(confirm(t('confirmDel'))){S=defaultState();S.guided=true;refresh();toast(t('resetOk'));}};
 $('guide-ok').onclick=()=>{S.guided=true;save();$('guide').classList.remove('open');};
 
@@ -2645,7 +2667,7 @@ function renderServerPanel(){
     if(serverState==='needs_company')st.textContent='Buat perusahaan baru. Karyawan masuk lewat link undangan dari HO/admin.';
     else if(serverState==='pending')st.textContent=serverStatusText;
     else if(serverState==='error')st.textContent=serverStatusText;
-    else if(serverState==='local')st.textContent='Mode demo lokal. Buka lewat bot Telegram untuk masuk ke server perusahaan.';
+    else if(serverState==='local')st.textContent='Buka lewat bot Telegram untuk masuk ke server perusahaan.';
     else st.textContent=serverStatusText;
   }
   renderServerGate();
