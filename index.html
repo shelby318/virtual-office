@@ -1980,6 +1980,15 @@ $('div-form').addEventListener('submit',ev=>{
   else S.divisions.push({id:uid(),name,color:$('d-color').value});
   $('div-form').classList.add('hidden'); refresh(); toast(t('saved'));
 });
+// Hapus dua langkah: confirm() bawaan diblokir di iframe mini app Telegram
+// (terbukti 15 Des 2026, tombol Hapus tidak bereaksi), jadi klik pertama
+// mengubah tombol menjadi "Yakin hapus?" dan klik kedua yang menghapus.
+function armDelete(el,action){
+  if(el.dataset.armed){action();return;}
+  el.dataset.armed='1';const label=el.textContent;el.textContent='Yakin hapus?';
+  toast(t('confirmDel')+' Ketuk lagi untuk menghapus.');
+  setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.textContent=label;}},4000);
+}
 document.addEventListener('click',e=>{
   const q=s=>e.target.closest(s);
   let el;
@@ -1992,13 +2001,13 @@ document.addEventListener('click',e=>{
         ' (sekali pakai, berlaku 1x24 jam): '+link;
       $('btn-copy-invite').classList.remove('hidden');toast('Link undangan dibuat');
     }).catch(err=>toast('Gagal: '+err.message));}
-  else if(el=q('[data-emp-del]')){if(confirm(t('confirmDel'))){S.employees=S.employees.filter(x=>x.id!==el.dataset.empDel);refresh();}}
+  else if(el=q('[data-emp-del]')){const id=el.dataset.empDel;armDelete(el,()=>{S.employees=S.employees.filter(x=>x.id!==id);refresh();});}
   else if(el=q('[data-div-edit]'))openDivForm(S.divisions.find(d=>d.id===el.dataset.divEdit));
   else if(el=q('[data-div-del]')){
     if(['meeting','ai','operator'].includes(el.dataset.divDel)){toast('Ruangan bawaan tidak bisa dihapus');return;}
     if(S.employees.some(x=>x.div===el.dataset.divDel)){toast(t('divHasEmp'));return;}
-    if(confirm(t('confirmDel'))){S.divisions=S.divisions.filter(d=>d.id!==el.dataset.divDel);
-      S.tasks=S.tasks.filter(x=>x.div!==el.dataset.divDel);refresh();}
+    const divId=el.dataset.divDel;armDelete(el,()=>{S.divisions=S.divisions.filter(d=>d.id!==divId);
+      S.tasks=S.tasks.filter(x=>x.div!==divId);refresh();});
   }
   else if(el=q('[data-task-del]')){S.tasks=S.tasks.filter(x=>x.id!==el.dataset.taskDel);refresh(false);}
   else if(el=q('[data-task-cycle]')){
