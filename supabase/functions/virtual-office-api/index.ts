@@ -351,6 +351,37 @@ const agentSystem = (agent: any) =>
   agent.agent_instructions ||
   `Kamu ${agent.name}, asisten AI perusahaan. Jawab ringkas dan jelas dalam Bahasa Indonesia.`;
 
+/* ---------- Grup chat agent di Ruang Rapat (Martin, 16 Des 2026) ----------
+   Pilihan ketiga ruang meeting selain Zoom dan grup Telegram/WA: satu
+   grup chat berisi karyawan AI perusahaan. Satu putaran dimulai satu
+   pesan manusia; frontend meminta jawaban agent satu per satu berurutan
+   (indikator mengetik + tombol berhenti sungguhan di sisi pengguna),
+   tiap agent paling banyak sekali per putaran, dan konteksnya memuat
+   jawaban agent lain di putaran yang sama agar bisa saling menanggapi.
+   Satu API key perusahaan dipakai bersama lewat callCompanyAi, jadi
+   batas jawaban AI harian tetap berlaku dan terhitung per jawaban. */
+const groupMsgOut = (m: any) => ({
+  id: m.id, round_id: m.round_id, kind: m.sender_kind,
+  from: m.sender_name, role: m.sender_role ?? "",
+  sender_client_key: m.sender_client_key ?? "",
+  text: m.body, at: Date.parse(m.created_at),
+});
+async function groupAgents(companyId: string) {
+  const rows = await q("employees",
+    `company_id=eq.${companyId}&is_agent=eq.true&archived_at=is.null` +
+    `&order=created_at.asc&select=client_key,name,role_title,agent_instructions`);
+  return rows;
+}
+const groupAgentOut = (a: any) => ({
+  id: a.client_key, name: a.name, role: a.role_title || "Karyawan AI",
+});
+async function groupAiConfigured(companyId: string): Promise<boolean> {
+  if (AI_MOCK) return true;
+  const rows = await q("company_ai_secrets",
+    `company_id=eq.${companyId}&select=company_id`);
+  return rows.length > 0;
+}
+
 // Jalankan satu tugas oleh agent; hasil masuk papan tugas + notifikasi Telegram.
 async function runAgentTask(company: any, task: any, agent: any, requester: any) {
   await db(`tasks?id=eq.${task.id}`, { method: "PATCH",
@@ -1145,7 +1176,8 @@ Deno.serve(async (req: Request) => {
         const tables = ["companies", "members", "divisions", "employees", "tasks",
           "announcements", "attendance", "activity_log",
           "agent_schedules", "agent_messages", "music_tracks", "room_decor",
-          "operator_sites", "operator_jobs", "company_ai_usage"];
+          "operator_sites", "operator_jobs", "company_ai_usage",
+          "meeting_group_messages"];
         const backup: Record<string, unknown> = {
           exported_at: new Date().toISOString(), company_id: cid,
         };
@@ -1287,6 +1319,128 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify(links) });
         await log(payload.company_id, me.id, "meeting_links_saved");
         return json({ ok: true, ...links });
+      }
+
+      /* ----- Grup chat agent di Ruang Rapat: hanya anggota aktif
+         perusahaan ini yang bisa membaca/mengirim; data antarperusahaan
+         terpisah lewat company_id di semua query. ----- */
+      case "list_meeting_group": {
+        await requireActive(payload.company_id, tid);
+        const [rows, agents, configured] = await Promise.all([
+          q("meeting_group_messages",
+            `company_id=eq.${payload.company_id}&order=created_at.desc&limit=100` +
+            `&select=id,round_id,sender_kind,sender_name,sender_role,sender_client_key,body,created_at`),
+          groupAgents(payload.company_id),
+          groupAiConfigured(payload.company_id),
+        ]);
+        return json({ ok: true,
+          messages: [...rows].reverse().map(groupMsgOut),
+          agents: agents.map(groupAgentOut),
+          ai_configured: configured });
+      }
+
+      // Mulai satu putaran: pesan manusia selalu tersimpan (manusia lain
+      // di perusahaan boleh ikut membaca/menjawab di putaran berikutnya).
+      // Bila belum ada karyawan AI / API key, kembalikan notice jelas
+      // agar frontend menampilkan penjelasan, bukan error mentah.
+      case "start_meeting_group_round": {
+        const me = await requireActive(payload.company_id, tid);
+        const body = String(payload.text ?? "").trim().slice(0, 2000);
+        if (!body) throw new Error("GROUP_TEXT_REQUIRED");
+        const boundEmp = (await q("employees",
+          `company_id=eq.${payload.company_id}&member_id=eq.${me.id}&archived_at=is.null&select=client_key,name,role_title`))[0];
+        const [agents, configured] = await Promise.all([
+          groupAgents(payload.company_id),
+          groupAiConfigured(payload.company_id),
+        ]);
+        const [msg] = await db("meeting_group_messages", {
+          method: "POST",
+          body: JSON.stringify({
+            company_id: payload.company_id, round_id: crypto.randomUUID(),
+            sender_kind: "human", member_id: me.id,
+            sender_name: (boundEmp?.name || me.display_name ||
+              me.telegram_username || "Karyawan").slice(0, 80),
+            sender_role: String(boundEmp?.role_title ?? "").slice(0, 80),
+            sender_client_key: boundEmp?.client_key ?? "",
+            body,
+          }),
+        });
+        await log(payload.company_id, me.id, "meeting_group_round_started");
+        return json({ ok: true, round_id: msg.round_id,
+          message: groupMsgOut(msg),
+          agents: agents.map(groupAgentOut),
+          ai_configured: configured,
+          notice: !agents.length ? "no_agents"
+            : !configured ? "no_key" : null });
+      }
+
+      // Satu jawaban agent dalam putaran. Hanya pemulai putaran yang bisa
+      // meminta jawaban (tombol berhenti = frontend berhenti meminta),
+      // dan tiap agent paling banyak sekali per putaran supaya kuota
+      // gratis tidak habis sekali jalan. Jawaban lewat callCompanyAi:
+      // batas jawaban AI harian perusahaan terhitung per jawaban agent.
+      case "meeting_group_agent_reply": {
+        const me = await requireActive(payload.company_id, tid);
+        const roundId = String(payload.round_id ?? "");
+        if (!/^[0-9a-f-]{36}$/i.test(roundId))
+          throw new Error("GROUP_ROUND_INVALID");
+        const roundMsgs = await q("meeting_group_messages",
+          `company_id=eq.${payload.company_id}&round_id=eq.${roundId}` +
+          `&order=created_at.asc&select=*`);
+        const starter = roundMsgs.find((m: any) => m.sender_kind === "human");
+        if (!starter) throw new Error("GROUP_ROUND_NOT_FOUND");
+        if (starter.member_id !== me.id)
+          throw new Error("GROUP_ROUND_NOT_YOURS");
+        const agent = await findAgent(payload.company_id,
+          String(payload.agent_id ?? ""));
+        if (roundMsgs.some((m: any) => m.sender_kind === "agent" &&
+            m.sender_client_key === agent.client_key))
+          throw new Error("GROUP_AGENT_ALREADY_REPLIED");
+        // Konteks: riwayat grup terakhir (termasuk jawaban agent lain di
+        // putaran ini) sebagai transkrip, agar agent bisa menanggapi
+        // pesan manusia dan pendapat rekan agent sebelumnya.
+        const history = await q("meeting_group_messages",
+          `company_id=eq.${payload.company_id}&order=created_at.desc&limit=20` +
+          `&select=sender_kind,sender_name,sender_role,body`);
+        const transcript = [...history].reverse().map((m: any) =>
+          `${m.sender_name}${m.sender_role ? ` (${m.sender_role})` : ""}` +
+          `${m.sender_kind === "agent" ? " [agent AI]" : ""}: ` +
+          String(m.body).slice(0, 1000)).join("\n");
+        const colleagues = (await groupAgents(payload.company_id))
+          .filter((a: any) => a.client_key !== agent.client_key)
+          .map((a: any) => `${a.name} (${a.role_title || "Karyawan AI"})`)
+          .join(", ");
+        const { reply, usage } = await callCompanyAi(payload.company_id, [
+          { role: "system", content:
+            `${agentSystem(agent)}\n\n` +
+            `Kamu ${agent.name} (${agent.role_title || "Karyawan AI"}) sedang ` +
+            `rapat dalam grup chat Ruang Rapat Virtual Office bersama ` +
+            `karyawan manusia dan agent AI lain${colleagues ? `: ${colleagues}` : ""}. ` +
+            `Jawab pesan/tugas terakhir dari manusia dari sudut peranmu. ` +
+            `Bila rekan agent sudah menjawab di putaran ini, tanggapi ` +
+            `pendapat mereka (setuju, lengkapi, atau sanggah dengan alasan) ` +
+            `dan sebut nama mereka; jangan mengulang isi yang sama. ` +
+            `Singkat dan jelas dalam Bahasa Indonesia, maksimal sekitar ` +
+            `120 kata. Jangan mengarang data perusahaan yang tidak ada di ` +
+            `transkrip; bila data kurang, katakan apa yang kurang.` },
+          { role: "user", content:
+            `Transkrip grup chat terakhir:\n${transcript}\n\n` +
+            `Giliranmu menjawab sebagai ${agent.name}.` },
+        ]);
+        const [msg] = await db("meeting_group_messages", {
+          method: "POST",
+          body: JSON.stringify({
+            company_id: payload.company_id, round_id: roundId,
+            sender_kind: "agent", member_id: null,
+            sender_name: String(agent.name).slice(0, 80),
+            sender_role: String(agent.role_title ?? "").slice(0, 80),
+            sender_client_key: agent.client_key,
+            body: reply.slice(0, 4000),
+          }),
+        });
+        return json({ ok: true, message: groupMsgOut(msg),
+          ai_usage: { daily_limit: usage.limit, used_today: usage.used,
+            usage_date: usage.usage_date } });
       }
 
       /* ----- Karyawan AI (total manusia+AI maks 12, fleksibel;
@@ -1624,8 +1778,10 @@ Deno.serve(async (req: Request) => {
       : msg === "ADMIN_ONLY" || msg === "NOT_ACTIVE_MEMBER" ||
         msg === "WORKER_SECRET_INVALID" ? 403
       : msg.includes("FREE_LIMIT") || msg.includes("INVITE_") ||
-        msg.includes("ATTENDANCE_") || msg === "AI_NOT_CONFIGURED" ? 409
-      : /^(PROVIDER|BASE_URL|CLIENT_KEY|DRIVE_URL|MEETING|MODEL|API_KEY|MESSAGE|TITLE|PROMPT|MUSIC|SITE|INSTRUCTION|JOB|AGENT)_/.test(msg) ? 400
+        msg.includes("ATTENDANCE_") || msg === "AI_NOT_CONFIGURED" ||
+        msg === "GROUP_AGENT_ALREADY_REPLIED" ? 409
+      : msg === "GROUP_ROUND_NOT_YOURS" ? 403
+      : /^(PROVIDER|BASE_URL|CLIENT_KEY|DRIVE_URL|MEETING|MODEL|API_KEY|MESSAGE|TITLE|PROMPT|MUSIC|SITE|INSTRUCTION|JOB|AGENT|GROUP)_/.test(msg) ? 400
       : msg.startsWith("AI_PROVIDER_") ? 502 : 500;
     return json({ error: msg }, status);
   }
