@@ -88,3 +88,11 @@ Dicatat 10 Des 2026 dari tanya-jawab satu per satu dengan Martin. Martin menegas
 - Selama API gratis tidak ada masalah biaya, jadi batas jawaban AI diatur HO/admin perusahaan masing-masing di Pengaturan → Batas Jawaban AI, bukan angka mati sistem. Nilai awal 100 jawaban AI per hari; angka bebas, 0 = tanpa batas, bisa diubah kapan saja tanpa menyentuh API key.
 - Yang dihitung hanya jawaban karyawan AI/Asisten AI yang memakai API key perusahaan (chat agent + tugas agent manual/terjadwal). Chat antar karyawan manusia dan tes koneksi API key tidak dihitung; jawaban yang gagal dari provider tidak ikut terhitung.
 - Pemeriksaan atomik di server (RPC `vo_claim_ai_reply`, migrasi `20261219000000`), hitungan harian per perusahaan menurut zona waktu perusahaan. Batas tercapai: AI berhenti menjawab sampai besok, pengguna melihat pesan jelas, HO/admin diberi tahu lewat Telegram sekali per hari.
+
+## Grup chat agent di Ruang Rapat (Martin, 16 Des 2026)
+- Tidak buat ruang baru: ruang meeting yang sudah ada mendapat pilihan ketiga. Saat masuk Ruang Rapat pilihannya: (1) Zoom meeting, (2) grup Telegram/WA, (3) ngobrol dengan beberapa agent dalam grup chat.
+- Pilihan ketiga membuka satu grup chat berisi karyawan AI perusahaan itu. Pengguna kirim pesan/tugas, para agent menjawab bergantian dengan nama dan peran masing-masing, dan bisa saling menanggapi pesan agent lain dalam putaran yang sama. Manusia lain di perusahaan boleh ikut chat dan membaca riwayatnya.
+- Satu API key perusahaan yang sudah ada dipakai bersama (jalur `callCompanyAi`); batas jawaban AI harian perusahaan tetap berlaku dan terhitung per jawaban agent.
+- Batas putaran: satu pesan manusia = satu putaran, tiap agent menjawab paling banyak sekali per putaran (perusahaan maks 12 karyawan), diminta satu per satu berurutan dengan indikator siapa sedang berpikir dan tombol berhenti. Hanya pemulai putaran yang bisa meminta jawaban agent di putarannya.
+- Riwayat grup chat tersimpan per perusahaan (tabel `meeting_group_messages`, migrasi `20261220000000`), data antarperusahaan terpisah, hanya anggota aktif yang bisa kirim/baca.
+- Perusahaan belum punya API key atau belum ada karyawan AI: tampil penjelasan jelas (pesan manusia tetap tersimpan), bukan error mentah. Pilihan Zoom dan grup Telegram/WA tetap seperti sebelumnya.

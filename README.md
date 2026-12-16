@@ -113,6 +113,20 @@ tetap demo lokal (chat/tugas agent memakai respons mock).
   karyawan manusia dan tes koneksi tidak dihitung. Batas tercapai: AI
   berhenti sampai besok, pengguna melihat pesan jelas, HO/admin diberi
   tahu lewat Telegram sekali per hari.
+- **Grup chat agent di Ruang Rapat** (Martin, 16 Des 2026): ruang meeting
+  yang sudah ada mendapat pilihan ketiga selain Zoom dan grup
+  Telegram/WA — ngobrol dengan beberapa agent dalam satu grup chat,
+  tanpa ruang baru. Satu pesan manusia = satu putaran; tiap karyawan AI
+  perusahaan menjawab sekali bergantian dengan nama + peran, bisa
+  menanggapi rekan agent lain di putaran yang sama, dengan indikator
+  siapa sedang berpikir dan tombol berhenti. Satu API key perusahaan
+  dipakai bersama lewat `callCompanyAi`, jadi batas jawaban AI harian
+  terhitung per jawaban agent. Riwayat tersimpan per perusahaan di
+  `meeting_group_messages` (migrasi `20261220000000`), hanya anggota
+  aktif yang bisa kirim/baca, manusia lain boleh ikut chat. Belum ada
+  karyawan AI / API key: penjelasan jelas tampil, pesan manusia tetap
+  tersimpan. Urutan deploy: migrasi `20261220000000` dulu, lalu Edge
+  Function, lalu `index.html`.
 - **Google Drive**: link folder Drive admin diatur HO/admin di Pengaturan,
   ditampilkan ke anggota di tab Asisten AI. Hanya link
   `drive.google.com`/`docs.google.com` yang diterima; hasil agent tidak

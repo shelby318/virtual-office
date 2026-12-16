@@ -114,7 +114,13 @@
   .meeting-link small{display:block;font-size:12.5px;font-weight:600;opacity:.92;margin-top:2px}
   .meeting-link .meeting-icon{font-size:28px;line-height:1}
   .meeting-wa{background:#16a34a}.meeting-tg{background:#229ed9}.meeting-zoom{background:#2563eb}
+  .meeting-group{background:#7c3aed;width:100%;border:0;cursor:pointer;text-align:left;font-family:inherit}
   .meeting-link.disabled{background:#94a3b8;cursor:not-allowed;box-shadow:none}
+  #meeting-group-box{margin-top:16px}
+  #meeting-group-log{display:flex;flex-direction:column;gap:8px;max-height:46dvh;overflow-y:auto;padding:4px 2px}
+  #meeting-group-log .msg.agent{background:#ede9fe}
+  body.dark #meeting-group-log .msg.agent{background:#312e81}
+  #meeting-group-typing{font-size:13px;color:var(--muted);min-height:18px;margin:6px 0}
   @media(max-width:900px){
     main{padding:8px}
     #stage-wrap{position:relative;top:0;min-height:0;height:calc(100dvh - 118px)}
@@ -261,17 +267,32 @@
     <!-- RUANG RAPAT -->
     <div class="tab-page" id="page-rapat">
       <h2>📹 Ruang Rapat</h2>
-      <p class="muted">Pilih layanan rapat perusahaan. Tombol hanya aktif bila link sudah diatur HO/admin.</p>
+      <p class="muted">Pilih cara rapat perusahaan: Zoom meeting, grup Telegram/WA, atau ngobrol dengan beberapa agent AI dalam grup chat.</p>
       <div class="meeting-links">
+        <a id="meeting-zoom-link" class="meeting-link meeting-zoom disabled" aria-disabled="true">
+          <span class="meeting-icon">📹</span><span>Zoom Meeting<small id="meeting-zoom-status"></small></span>
+        </a>
         <a id="meeting-whatsapp-link" class="meeting-link meeting-wa disabled" aria-disabled="true">
-          <span class="meeting-icon">💬</span><span>WhatsApp<small id="meeting-whatsapp-status"></small></span>
+          <span class="meeting-icon">💬</span><span>Grup WhatsApp<small id="meeting-whatsapp-status"></small></span>
         </a>
         <a id="meeting-telegram-link" class="meeting-link meeting-tg disabled" aria-disabled="true">
-          <span class="meeting-icon">✈️</span><span>Telegram<small id="meeting-telegram-status"></small></span>
+          <span class="meeting-icon">✈️</span><span>Grup Telegram<small id="meeting-telegram-status"></small></span>
         </a>
-        <a id="meeting-zoom-link" class="meeting-link meeting-zoom disabled" aria-disabled="true">
-          <span class="meeting-icon">📹</span><span>Zoom<small id="meeting-zoom-status"></small></span>
-        </a>
+        <button type="button" id="meeting-group-open" class="meeting-link meeting-group">
+          <span class="meeting-icon">🤖</span><span>Grup Chat Agent AI<small id="meeting-group-status">Ngobrol dengan beberapa agent dalam satu grup</small></span>
+        </button>
+      </div>
+      <div id="meeting-group-box" class="form-box">
+        <div style="font-weight:700">🤖 Grup Chat Agent AI</div>
+        <p class="muted" id="meeting-group-note"></p>
+        <div id="meeting-group-log"></div>
+        <div id="meeting-group-typing"></div>
+        <form id="meeting-group-form">
+          <label>Pesan / tugas untuk para agent</label>
+          <div class="row"><input id="meeting-group-text" class="grow" required maxlength="2000" placeholder="Tulis pesan untuk grup agent…">
+          <button class="primary" type="submit" id="meeting-group-send">Kirim</button>
+          <button type="button" id="meeting-group-stop" class="danger hidden">⏹ Berhenti</button></div>
+        </form>
       </div>
       <form id="meeting-form" class="form-box">
         <div style="font-weight:700">Link Rapat (HO/Admin)</div>
@@ -658,7 +679,7 @@ function defaultState(){return {
     {id:uid(),title:'Laporan mingguan perusahaan',div:'ho',assignee:'Raka Pradana',status:'todo'}],
   announcements:[{id:uid(),text:'Selamat datang di kantor virtual! Rapat umum setiap Senin pukul 09.00.',at:Date.now()}],
   chat:[{id:uid(),from:'Raka Pradana',text:'Selamat pagi semua, selamat bekerja!',at:Date.now()}],
-  agentSchedules:[],agentChat:[],driveUrl:'',meetingLinks:{whatsapp:'',telegram:'',zoom:''},decor:{},musicTracks:[],operatorSites:[],operatorJobs:[]
+  agentSchedules:[],agentChat:[],meetingGroupChat:[],driveUrl:'',meetingLinks:{whatsapp:'',telegram:'',zoom:''},decor:{},musicTracks:[],operatorSites:[],operatorJobs:[]
 };}
 const ACCESSORIES=['none','topi','kacamata','headphone','mahkota','pita','bintang'];
 const EMPLOYEE_LIMIT=12; // total manusia+AI fleksibel (dulu 10 manusia + 2 agent)
@@ -1546,6 +1567,167 @@ const allAgents=()=>S.employees.filter(e=>e.is_agent);
 const canManageStage4=()=>!serverMode||isServerAdmin();
 const isServerAdmin=()=>serverMode&&serverMe&&(serverMe.role==='ho'||serverMe.role==='admin');
 const canManageMeeting=()=>!serverMode||isServerAdmin();
+/* Grup chat agent AI di Ruang Rapat (Martin, 16 Des 2026): pilihan
+   ketiga selain Zoom dan grup Telegram/WA. Satu pesan manusia memicu
+   satu putaran: tiap karyawan AI menjawab sekali bergantian (diminta
+   satu per satu dari sini, jadi indikator mengetik dan tombol berhenti
+   sungguhan), bisa menanggapi rekan agent lain di putaran yang sama.
+   Di server riwayat tersimpan per perusahaan dan jawaban memakai API
+   key perusahaan (terhitung batas jawaban AI harian). */
+const meetingGroup={messages:null,agents:null,aiConfigured:null,
+  running:false,stop:false,typing:'',loadedFor:'',error:'',renderedCount:-1};
+function groupAgentsList(){
+  if(serverMode&&meetingGroup.agents)return meetingGroup.agents;
+  return allAgents().map(e=>({id:e.id,name:e.name,role:e.role||'Karyawan AI'}));
+}
+function groupMessagesList(){
+  if(meetingGroup.messages)return meetingGroup.messages;
+  return serverMode?[]:(S.meetingGroupChat||[]);
+}
+function renderMeetingGroup(){
+  const box=$('meeting-group-box');if(!box)return;
+  const agents=groupAgentsList();
+  const configured=serverMode
+    ?(meetingGroup.aiConfigured==null?!!serverAi.configured:meetingGroup.aiConfigured)
+    :true;
+  $('meeting-group-status').textContent=!agents.length
+    ?'Belum ada karyawan AI di perusahaan ini'
+    :(serverMode&&!configured
+      ?agents.length+' agent AI • API key AI belum terpasang'
+      :agents.length+' agent AI siap diajak ngobrol dalam satu grup');
+  let note;
+  if(meetingGroup.error)note='⚠️ '+meetingGroup.error;
+  else if(!agents.length)
+    note='Belum ada karyawan AI di perusahaan ini. Tambahkan lewat menu Karyawan (pilih Karyawan AI), lalu grup chat ini bisa dipakai.';
+  else if(serverMode&&!configured)
+    note='Peserta agent: '+agents.map(a=>a.name+' ('+a.role+')').join(', ')+
+      '. API key AI belum terpasang, jadi agent belum bisa menjawab. HO/admin memasangnya di Pengaturan. Pesan manusia tetap tersimpan dan bisa dibaca anggota perusahaan.';
+  else if(!serverMode)
+    note='Peserta agent: '+agents.map(a=>a.name+' ('+a.role+')').join(', ')+
+      '. Mode demo lokal: jawaban agent adalah contoh. Di perusahaan server lewat bot Telegram, agent menjawab sungguhan memakai API key perusahaan.';
+  else
+    note='Peserta agent: '+agents.map(a=>a.name+' ('+a.role+')').join(', ')+
+      '. Satu pesan memicu satu putaran: tiap agent menjawab sekali bergantian dan bisa menanggapi rekan agent lain. Jawaban memakai API key perusahaan dan terhitung batas jawaban AI harian.';
+  $('meeting-group-note').textContent=note;
+  const msgs=groupMessagesList();
+  $('meeting-group-log').innerHTML=msgs.slice(-100).map(m=>`
+    <div class="msg ${m.kind==='agent'?'agent':''}"><div class="who">${m.kind==='agent'?'🤖 ':''}${esc(m.from)}${m.role?' • '+esc(m.role):''}<span class="when">${esc(fmtWhen(m.at))}</span></div>${esc(m.text)}</div>`).join('')
+    ||('<p class="muted">'+(serverMode&&meetingGroup.messages===null
+      ?'Memuat grup chat…':'Belum ada pesan. Kirim pesan atau tugas pertama untuk para agent.')+'</p>');
+  if(msgs.length!==meetingGroup.renderedCount){
+    meetingGroup.renderedCount=msgs.length;
+    const log=$('meeting-group-log');log.scrollTop=log.scrollHeight;
+  }
+  $('meeting-group-typing').textContent=meetingGroup.typing;
+  $('meeting-group-send').disabled=meetingGroup.running;
+  $('meeting-group-text').disabled=meetingGroup.running;
+  $('meeting-group-stop').classList.toggle('hidden',!meetingGroup.running);
+}
+async function loadMeetingGroup(){
+  if(!(serverMode&&serverCompany)){renderMeetingGroup();return;}
+  try{
+    const d=await api('list_meeting_group',{company_id:serverCompany.id});
+    meetingGroup.messages=d.messages||[];
+    meetingGroup.agents=d.agents||[];
+    meetingGroup.aiConfigured=!!d.ai_configured;
+    meetingGroup.loadedFor=serverCompany.id;
+    meetingGroup.error='';
+  }catch(e){
+    meetingGroup.error='Gagal memuat grup chat agent: '+e.message;
+  }
+  renderMeetingGroup();
+}
+$('meeting-group-open').addEventListener('click',()=>{
+  loadMeetingGroup();
+  $('meeting-group-box').scrollIntoView({behavior:'smooth',block:'start'});
+  setTimeout(()=>$('meeting-group-text').focus(),350);
+});
+$('meeting-group-stop').addEventListener('click',()=>{
+  meetingGroup.stop=true;
+  meetingGroup.typing='⏹ Berhenti: agent berikutnya tidak akan menjawab. Jawaban yang sedang berjalan tetap selesai.';
+  renderMeetingGroup();
+});
+$('meeting-group-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  if(meetingGroup.running)return;
+  const text=$('meeting-group-text').value.trim();
+  if(!text)return;
+  $('meeting-group-text').value='';
+  meetingGroup.running=true;meetingGroup.stop=false;meetingGroup.error='';
+  try{
+    if(serverMode&&serverCompany){
+      const d=await api('start_meeting_group_round',
+        {company_id:serverCompany.id,text});
+      meetingGroup.messages=[...(meetingGroup.messages||[]),d.message];
+      meetingGroup.agents=d.agents||[];
+      meetingGroup.aiConfigured=!!d.ai_configured;
+      renderMeetingGroup();
+      if(d.notice==='no_agents'){
+        toast('Belum ada karyawan AI. Tambahkan lewat menu Karyawan.');
+        return;
+      }
+      if(d.notice==='no_key'){
+        toast('API key AI belum terpasang. HO/admin memasangnya di Pengaturan.');
+        return;
+      }
+      for(const ag of meetingGroup.agents){
+        if(meetingGroup.stop)break;
+        meetingGroup.typing='🤖 '+ag.name+' ('+ag.role+') sedang berpikir…';
+        renderMeetingGroup();
+        try{
+          const r=await api('meeting_group_agent_reply',
+            {company_id:serverCompany.id,round_id:d.round_id,agent_id:ag.id});
+          meetingGroup.messages.push(r.message);
+          if(r.ai_usage){serverAi.daily_limit=r.ai_usage.daily_limit;
+            serverAi.used_today=r.ai_usage.used_today;}
+        }catch(e){
+          meetingGroup.messages.push({kind:'system',from:'Sistem',role:'',
+            text:'⚠️ '+ag.name+' gagal menjawab: '+e.message,at:Date.now()});
+          renderMeetingGroup();
+          if(/Batas jawaban AI/.test(e.message))break;
+        }
+        renderMeetingGroup();
+      }
+      if(meetingGroup.stop)toast('Putaran grup chat dihentikan');
+    }else{
+      // Demo lokal: jawaban contoh bergantian, tetap bisa dihentikan.
+      const mine=myEmployee();
+      S.meetingGroupChat=S.meetingGroupChat||[];
+      S.meetingGroupChat.push({kind:'human',from:mine?mine.name:'Kamu',
+        role:mine?(mine.role||''):'',text,at:Date.now()});
+      meetingGroup.messages=null;
+      const agents=groupAgentsList();
+      save();renderMeetingGroup();
+      if(!agents.length){
+        toast('Belum ada karyawan AI. Tambahkan lewat menu Karyawan.');
+        return;
+      }
+      let prev='';
+      for(const ag of agents){
+        if(meetingGroup.stop)break;
+        meetingGroup.typing='🤖 '+ag.name+' ('+ag.role+') sedang berpikir…';
+        renderMeetingGroup();
+        await new Promise(r=>setTimeout(r,700));
+        if(meetingGroup.stop)break;
+        const reply='[mock AI] Dari sudut '+ag.role+', saya siap membantu: '+text+
+          (prev?' Saya juga menanggapi rekan sebelumnya: setuju, tinggal dilengkapi dari sisi '+ag.role+'.':'');
+        prev=reply;
+        S.meetingGroupChat.push({kind:'agent',from:ag.name,role:ag.role,
+          text:reply,at:Date.now()});
+        S.meetingGroupChat=S.meetingGroupChat.slice(-100);
+        save();renderMeetingGroup();
+      }
+      if(meetingGroup.stop)toast('Putaran grup chat dihentikan');
+    }
+  }catch(e){
+    meetingGroup.error='Gagal mengirim ke grup chat agent: '+e.message;
+    $('meeting-group-text').value=text;
+  }finally{
+    meetingGroup.running=false;meetingGroup.typing='';
+    renderMeetingGroup();
+    if(typeof renderAi==='function')renderAi();
+  }
+});
 function currentMeetingLinks(){
   if(serverMode&&serverCompany)return normalizeMeetingLinks({
     whatsapp:serverCompany.meeting_whatsapp_url,
@@ -1556,7 +1738,7 @@ function currentMeetingLinks(){
 }
 function renderMeeting(){
   const links=currentMeetingLinks();
-  const labels={whatsapp:'WhatsApp',telegram:'Telegram',zoom:'Zoom'};
+  const labels={whatsapp:'Grup WhatsApp',telegram:'Grup Telegram',zoom:'Zoom Meeting'};
   for(const kind of Object.keys(labels)){
     const link=$('meeting-'+kind+'-link'), status=$('meeting-'+kind+'-status');
     const url=links[kind];
@@ -1581,11 +1763,12 @@ function renderMeeting(){
   $('meeting-form').classList.toggle('hidden',!admin);
   $('meeting-admin-note').textContent=admin?''
     :($('meeting-admin-note').dataset.empty
-      ?'Link rapat perusahaan belum tersedia. Minta HO/admin mengaturnya.'
-      :'Link rapat hanya bisa diubah HO/admin. Kamu tetap bisa membuka tombol yang sudah aktif.');
+      ?'Link Zoom/grup Telegram/WA belum tersedia. Minta HO/admin mengaturnya. Grup Chat Agent AI di atas tetap bisa dibuka.'
+      :'Link Zoom/grup hanya bisa diubah HO/admin. Kamu tetap bisa membuka tombol yang sudah aktif dan memakai Grup Chat Agent AI.');
   $('meeting-form-note').textContent=serverMode
     ?'Link tersimpan di server perusahaan dan terlihat sama oleh semua anggota. Kosongkan untuk menghapus link.'
     :'Link tersimpan untuk perusahaan ini. Kosongkan untuk menghapus link.';
+  renderMeetingGroup();
 }
 $('meeting-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
@@ -1824,6 +2007,7 @@ function showTab(name){
   document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));
   $('panel').classList.add('open');
   if(name==='chat'){renderChat();loadChatHistory();}
+  if(name==='rapat'){renderMeeting();loadMeetingGroup();}
   if(name==='absensi')loadAttendanceRecords();
 }
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;
@@ -2646,6 +2830,12 @@ async function api(action,payload={}){
         '). Karyawan AI berhenti menjawab sampai besok; HO/admin bisa menaikkan batasnya di Pengaturan.')
       :/FREE_LIMIT/.test(data.error||'')
       ?'Total karyawan manusia + AI maksimal 12'
+      :/AI_NOT_CONFIGURED/.test(data.error||'')
+      ?'API key AI belum terpasang. HO/admin memasangnya di Pengaturan.'
+      :/GROUP_AGENT_ALREADY_REPLIED/.test(data.error||'')
+      ?'Agent ini sudah menjawab di putaran ini'
+      :/GROUP_ROUND/.test(data.error||'')
+      ?'Putaran grup chat tidak ditemukan atau bukan putaranmu'
       :(data.error||('HTTP '+res.status)));
   return data;
 }
@@ -2661,6 +2851,11 @@ function applyServerData(data){
     serverJobs=data.operator_jobs||[];
     serverWorkerConnected=!!data.worker_connected;
     serverWorkerName=data.worker_name||'';
+    // Grup chat agent milik perusahaan yang sedang dibuka; ganti
+    // perusahaan = muat ulang riwayatnya, jangan campur antarperusahaan.
+    meetingGroup.messages=null;meetingGroup.agents=null;
+    meetingGroup.aiConfigured=null;meetingGroup.loadedFor='';
+    meetingGroup.error='';meetingGroup.renderedCount=-1;
     const keep={lang:S.lang,dark:S.dark,quality:S.quality,guided:true,
       chat:Array.isArray(data.chat_messages)?data.chat_messages:S.chat,
       agentChat:S.agentChat,agentSchedules:S.agentSchedules,
@@ -2938,6 +3133,7 @@ window.__vo={officeLayout,buildOffice,get lastLayout(){return lastLayout;},get s
     serverMe={role,status:'active',member_id:'test-member',employee_client_key:employeeClientKey||''};renderAll();},
   setAttendanceForTest(a){serverAttendance=a;renderServerPanel();},
   renderAttendanceRecords,loadAttendanceRecords,loadChatHistory,
+  renderMeetingGroup,loadMeetingGroup,get meetingGroup(){return meetingGroup;},
   setAttendanceRecordsForTest(r){attendanceRecords=r;renderAttendanceRecords();},
   get attendanceRecords(){return attendanceRecords;},
   clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;serverAttendance=null;attendanceRecords=null;renderAll();}};
