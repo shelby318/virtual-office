@@ -11,10 +11,18 @@
     --text:#17233b; --muted:#64748b; --border:#dbe3ef; --ok:#16a34a;
     --warn:#d97706; --bad:#dc2626; --shadow:0 10px 30px rgba(15,35,75,.12);
     --radius:16px;
+    /* Sidebar kaca (pola Glassy Sidebar, Martin 17 Des 2026): biru-teal
+       transparan supaya kantor 3D tetap terlihat di belakang panel. */
+    --glass:rgba(224,242,254,.62); --glass-strong:rgba(248,252,255,.80);
+    --glass-border:rgba(255,255,255,.70); --glass-card:rgba(255,255,255,.58);
+    --glass-btn:rgba(255,255,255,.34);
   }
   body.dark{
     --bg:#0d1526; --panel:#16213a; --text:#e8eefc; --muted:#9fb0cf;
     --border:#2a3a5f; --accent-soft:#1e335f; --shadow:0 10px 30px rgba(0,0,0,.45);
+    --glass:rgba(14,42,67,.58); --glass-strong:rgba(13,34,56,.76);
+    --glass-border:rgba(125,211,252,.30); --glass-card:rgba(30,58,95,.55);
+    --glass-btn:rgba(125,211,252,.14);
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0}
@@ -45,16 +53,30 @@
   #stage-wrap.fs-fallback{position:fixed;inset:0;z-index:90;width:100dvw;height:100dvh;border-radius:0}
   .stage-badge{position:absolute;right:10px;top:10px;background:var(--panel);color:var(--text);font-size:12px;padding:6px 10px;border-radius:999px;box-shadow:var(--shadow)}
   /* Revisi 1-3: dashboard hanya kantor 3D + absensi + gelembung menu.
-     Panel isi tersembunyi, terbuka saat gelembung diklik. */
-  aside{position:fixed;top:0;right:0;z-index:45;width:min(420px,94vw);height:100dvh;background:var(--panel);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;transform:translateX(105%);transition:transform .28s ease}
-  aside.open{transform:translateX(0)}
-  #panel-close{position:absolute;top:10px;right:10px;z-index:2;width:38px;height:38px;border-radius:50%;font-size:17px;box-shadow:var(--shadow)}
-  nav.tabs{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:10px}
-  nav.tabs button{width:58px;height:58px;border-radius:50%;border:2px solid var(--border);background:var(--panel);color:var(--text);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
-  nav.tabs button .bubble-icon{font-size:22px;line-height:1}
-  nav.tabs button .bubble-label{font-size:8.5px;line-height:1.05;font-weight:700;max-width:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  nav.tabs button.active{border-color:var(--accent);background:var(--accent-soft);transform:scale(1.08)}
-  .tab-page{display:none;padding:14px;overflow-y:auto;flex:1}
+     Panel isi tersembunyi, terbuka saat gelembung diklik.
+     Sidebar kaca (Martin 17 Des 2026): keadaan ramping = bilah ikon kaca
+     buram; dibuka = panel navigasi kaca melebar halus di samping bilah,
+     kantor 3D dan agent tetap terlihat tembus di belakangnya. Isi menu,
+     nama ruangan, dan perilaku lain tidak berubah. */
+  aside{position:fixed;top:10px;right:10px;bottom:10px;z-index:45;width:min(420px,calc(100vw - 84px));background:linear-gradient(160deg,var(--glass-strong),var(--glass));-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);border:1px solid var(--glass-border);border-radius:28px;box-shadow:0 24px 60px rgba(8,47,73,.30),inset 0 1px 0 rgba(255,255,255,.45);display:flex;flex-direction:column;overflow:hidden;opacity:0;pointer-events:none;transform:translateX(105%) scale(.985);transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .30s ease}
+  aside.open{transform:translateX(0) scale(1);opacity:1;pointer-events:auto}
+  #panel-close{position:absolute;top:12px;right:12px;z-index:2;width:42px;height:42px;border-radius:50%;font-size:17px;background:var(--glass-btn);border:1px solid var(--glass-border);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:var(--shadow)}
+  nav.tabs{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:46;display:flex;flex-direction:column;gap:6px;padding:8px 6px;background:linear-gradient(180deg,var(--glass-strong),var(--glass));-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);border:1px solid var(--glass-border);border-radius:999px;box-shadow:0 18px 44px rgba(8,47,73,.28),inset 0 1px 0 rgba(255,255,255,.45);max-height:calc(100dvh - 20px);overflow-y:auto;scrollbar-width:none;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .30s ease}
+  nav.tabs::-webkit-scrollbar{display:none}
+  /* Panel terbuka: bilah ikon bergeser halus ke kiri panel, jadi satu
+     sidebar kaca (bilah ramping + panel melebar), bukan tertutup panel. */
+  body.panel-open nav.tabs{transform:translateY(-50%) translateX(calc(-1 * (min(420px,calc(100vw - 84px)) + 12px)))}
+  nav.tabs button{width:54px;height:54px;border-radius:50%;border:1px solid transparent;background:var(--glass-btn);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;transition:transform .22s ease,background .22s ease,box-shadow .22s ease}
+  nav.tabs button:hover{transform:translateX(-2px);background:var(--glass-card);border-color:var(--glass-border)}
+  nav.tabs button .bubble-icon{font-size:21px;line-height:1}
+  nav.tabs button .bubble-label{font-size:7.8px;letter-spacing:-.2px;line-height:1.05;font-weight:700;max-width:54px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  nav.tabs button.active{border-color:rgba(255,255,255,.65);background:linear-gradient(145deg,#0284c7,#0d9488);color:#fff;box-shadow:0 10px 24px rgba(13,148,136,.40);transform:scale(1.07)}
+  /* Permukaan di dalam panel ikut kaca, teks tetap terbaca di atasnya. */
+  aside .card{background:var(--glass-card);border-color:var(--glass-border);border-radius:16px}
+  aside input,aside select,aside textarea{background:var(--glass-card);border-color:var(--glass-border)}
+  aside .form-box{background:var(--glass-card);border-radius:16px}
+  @media(prefers-reduced-motion:reduce){aside,nav.tabs,nav.tabs button{transition:none}}
+  .tab-page{display:none;padding:60px 16px 18px;overflow-y:auto;flex:1}
   .tab-page.active{display:block}
   .tab-page h2{margin:0 0 10px;font-size:16px}
   .row{display:flex;gap:8px;align-items:center}
@@ -124,10 +146,14 @@
   @media(max-width:900px){
     main{padding:8px}
     #stage-wrap{position:relative;top:0;min-height:0;height:calc(100dvh - 118px)}
-    nav.tabs{right:8px;gap:7px}
+    nav.tabs{right:8px;gap:5px;padding:7px 5px}
     nav.tabs button{width:50px;height:50px}
+    /* HP: panel melebar hampir penuh supaya isi tidak terjepit,
+       bilah ikon memudar ke tepi dan kembali saat panel ditutup. */
+    aside{width:calc(100vw - 20px)}
+    body.panel-open nav.tabs{transform:translateY(-50%) translateX(28px);opacity:0;pointer-events:none}
     nav.tabs button .bubble-icon{font-size:19px}
-    .tab-page{overflow-y:auto;padding-top:52px}
+    .tab-page{overflow-y:auto}
     header{padding:8px 12px;flex-wrap:wrap}
     .head-text h1{font-size:16px}
     .head-attendance{order:3;width:100%;justify-content:space-between}
@@ -2080,19 +2106,24 @@ $('detail').addEventListener('click',e=>{
 
 /* tabs */
 function showTab(name){
-  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
+  document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.tab===name;
+    b.classList.toggle('active',on);b.setAttribute('aria-expanded',on?'true':'false');});
   document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));
   $('panel').classList.add('open');
+  document.body.classList.add('panel-open'); // bilah kaca bergeser di samping panel
   if(name==='chat'){renderChat();loadChatHistory();}
   if(name==='rapat'){renderMeeting();loadMeetingGroup();}
   if(name==='absensi')loadAttendanceRecords();
 }
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;
   if(b.classList.contains('active')&&$('panel').classList.contains('open')){
-    $('panel').classList.remove('open');b.classList.remove('active');return;}
+    $('panel').classList.remove('open');document.body.classList.remove('panel-open');
+    b.classList.remove('active');b.setAttribute('aria-expanded','false');return;}
   showTab(b.dataset.tab);});
 $('panel-close').onclick=()=>{$('panel').classList.remove('open');
-  document.querySelectorAll('#tabs button').forEach(b=>b.classList.remove('active'));};
+  document.body.classList.remove('panel-open');
+  document.querySelectorAll('#tabs button').forEach(b=>{b.classList.remove('active');
+    b.setAttribute('aria-expanded','false');});};
 
 /* employee / division CRUD */
 function empDivOptions(type,current){
