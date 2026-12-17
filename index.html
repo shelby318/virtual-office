@@ -1092,6 +1092,10 @@ function buildBoard(accent){
 }
 
 let office=null, actors=new Map(); // empId -> actor
+/* Status aktivitas agent yang sedang sungguhan bekerja (empId -> label).
+   Dideklarasikan di sini agar buildOffice bisa memasang ulang labelnya
+   setelah kantor dibangun ulang; fungsi set/clear ada di bagian animasi. */
+const agentActivity=new Map();
 function buildOffice(){
   if(!webglOk)return;
   if(office){scene.remove(office); office.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
@@ -1339,6 +1343,17 @@ function buildOffice(){
   });
   // spare plants front corners
   [[-totalW/2-1.6,layoutD/2+.6],[totalW/2+2.9,layoutD/2+.6],[-totalW/2-1.6,-layoutD/2-.6],[totalW/2+2.9,-layoutD/2-.6],[-totalW/2-1.6,0]].forEach(([x,z])=>{const p=buildPlant(1.15);p.position.set(x,0,z);office.add(p);});
+  // Kantor dibangun ulang (mis. sinkron server) selagi agent sungguhan
+  // bekerja: pasang ulang label aktivitasnya di avatar yang baru.
+  agentActivity.forEach((cur,empId)=>{
+    const a=actors.get(empId); if(!a)return;
+    const sprite=textSprite('🤖 '+cur.label,{size:40,bg:'rgba(37,99,235,.95)',fg:'#ffffff'});
+    sprite.scale.multiplyScalar(1.35);
+    sprite.position.set(0,3.18,0);
+    sprite.userData.empId=empId;
+    a.group.add(sprite);
+    cur.sprite=sprite;
+  });
   applyQuality();
 }
 function applyQuality(){
@@ -1357,6 +1372,59 @@ new ResizeObserver(resize).observe(wrap);
 
 /* animation */
 const clock=new THREE.Clock();
+/* Status aktivitas agent di atas kepala (perintah Martin, 17 Des 2026,
+   pelajaran video kantor AI 3D Santo): avatar karyawan AI berjalan
+   pulang ke mejanya dan menampilkan label singkat ("sedang menjawab" /
+   "sedang bekerja") HANYA selama kejadian nyata di aplikasi berjalan
+   (panggilan chat agent, jawaban grup chat agent, tugas agent).
+   Pemanggil wajib memasang status sebelum panggilan sungguhan dimulai
+   dan melepasnya di finally setelah panggilan selesai/gagal, jadi
+   tidak ada animasi pura-pura bekerja. Label memakai sprite teks yang
+   sama dengan papan nama, ditaruh di atas label nama. */
+function setAgentActivity(empId,label){
+  if(!empId||!label)return;
+  const prev=agentActivity.get(empId);
+  if(prev&&prev.label===label)return;
+  clearAgentActivity(empId);
+  const a=actors.get(empId);
+  let sprite=null;
+  if(a){
+    sprite=textSprite('🤖 '+label,{size:40,bg:'rgba(37,99,235,.95)',fg:'#ffffff'});
+    sprite.scale.multiplyScalar(1.35);
+    sprite.position.set(0,3.18,0);
+    sprite.userData.empId=empId;
+    a.group.add(sprite);
+    // Avatar berjalan pulang ke mejanya sendiri lewat pintu + lorong,
+    // memakai jalur yang sama dengan pulang dari kunjungan chat.
+    const p=a.group.position;
+    if(Math.hypot(p.x-a.home.x,p.z-a.home.z)>.2){
+      if(a.visitDiv&&a.visitDiv!==a.emp.div&&a.visitDoorIn&&a.visitDoorOut){
+        a.path=[a.visitDoorIn.clone(),a.visitDoorOut.clone(),
+          ...corridorPath(a.visitDoorOut,a.visitCorridorZ??0,a.doorOut,a.corridorZ??0,a.aisleX??0),
+          a.doorOut.clone(),a.doorIn.clone(),a.home.clone()];
+      }else a.path=[a.home.clone()];
+      a.visitDiv=null;a.visitDoorIn=null;a.visitDoorOut=null;a.visitCorridorZ=null;
+      a.target=a.path.shift(); a.mode='walk'; a.faceY=a.homeRot||0;
+    }
+  }
+  agentActivity.set(empId,{label,sprite});
+}
+function clearAgentActivity(empId){
+  const cur=agentActivity.get(empId);
+  if(!cur)return;
+  agentActivity.delete(empId);
+  const a=actors.get(empId);
+  if(a&&cur.sprite)a.group.remove(cur.sprite);
+  // Selesai bekerja: avatar kembali ke posisi semula (mejanya) bila
+  // masih di jalan, lalu duduk menghadap mejanya seperti biasa.
+  if(a&&a.mode!=='walk'){
+    const p=a.group.position;
+    if(Math.hypot(p.x-a.home.x,p.z-a.home.z)>.2){
+      a.path=[a.home.clone()]; a.target=a.path.shift();
+      a.mode='walk'; a.faceY=a.homeRot||0;
+    }else a.mode='work';
+  }
+}
 function animate(){
   if(!webglOk)return;
   requestAnimationFrame(animate);
@@ -1375,6 +1443,11 @@ function animate(){
       const dist=d.length();
       if(dist<.14){
         if(a.path&&a.path.length){ a.target=a.path.shift(); }
+        else if(agentActivity.has(a.emp.id)){
+          // Sampai di meja selagi agent sungguhan bekerja: langsung
+          // duduk bekerja, jangan menunggu seperti kunjungan chat.
+          a.mode='work'; a.group.position.y=0; a.group.rotation.y=a.homeRot||0;
+        }
         else{ a.mode='wait'; a.waitUntil=t+3.2; a.group.rotation.y=a.faceY??0; }
       }
       else{
@@ -1673,6 +1746,7 @@ $('meeting-group-form').addEventListener('submit',async ev=>{
       for(const ag of meetingGroup.agents){
         if(meetingGroup.stop)break;
         meetingGroup.typing='🤖 '+ag.name+' ('+ag.role+') sedang berpikir…';
+        setAgentActivity(ag.id,'sedang menjawab');
         renderMeetingGroup();
         try{
           const r=await api('meeting_group_agent_reply',
@@ -1684,8 +1758,9 @@ $('meeting-group-form').addEventListener('submit',async ev=>{
           meetingGroup.messages.push({kind:'system',from:'Sistem',role:'',
             text:'⚠️ '+ag.name+' gagal menjawab: '+e.message,at:Date.now()});
           renderMeetingGroup();
-          if(/Batas jawaban AI/.test(e.message))break;
+          if(/Batas jawaban AI/.test(e.message)){clearAgentActivity(ag.id);break;}
         }
+        clearAgentActivity(ag.id);
         renderMeetingGroup();
       }
       if(meetingGroup.stop)toast('Putaran grup chat dihentikan');
@@ -1706,8 +1781,10 @@ $('meeting-group-form').addEventListener('submit',async ev=>{
       for(const ag of agents){
         if(meetingGroup.stop)break;
         meetingGroup.typing='🤖 '+ag.name+' ('+ag.role+') sedang berpikir…';
+        setAgentActivity(ag.id,'sedang menjawab');
         renderMeetingGroup();
         await new Promise(r=>setTimeout(r,700));
+        clearAgentActivity(ag.id);
         if(meetingGroup.stop)break;
         const reply='[mock AI] Dari sudut '+ag.role+', saya siap membantu: '+text+
           (prev?' Saya juga menanggapi rekan sebelumnya: setuju, tinggal dilengkapi dari sisi '+ag.role+'.':'');
@@ -2226,6 +2303,7 @@ $('task-form').addEventListener('submit',async ev=>{
 async function runAgentTaskUi(task){
   const ag=taskAgent(task); if(!ag)return;
   task.status='doing'; task.run_error=''; renderTasks();
+  setAgentActivity(ag.id,'sedang bekerja');
   try{
     if(serverMode&&serverCompany){
       // Pastikan tugas tersinkron dulu, lalu server yang menjalankan agent.
@@ -2241,6 +2319,7 @@ async function runAgentTaskUi(task){
       task.status='done'; toast('Tugas agent selesai (contoh)');
     }
   }catch(e){task.status='todo';task.run_error=e.message;toast('Agent gagal: '+e.message);}
+  finally{clearAgentActivity(ag.id);}
   save(); renderTasks();
 }
 $('ann-form').addEventListener('submit',ev=>{
@@ -2357,6 +2436,7 @@ $('ai-chat-form').addEventListener('submit',async ev=>{
   $('ai-chat-text').value=''; save(); renderAi();
   // Gelembung di atas avatar agent.
   const actor=actors.get(ag.id);
+  setAgentActivity(ag.id,'sedang menjawab');
   try{
     let reply;
     if(serverMode&&serverCompany){
@@ -2372,7 +2452,7 @@ $('ai-chat-form').addEventListener('submit',async ev=>{
       actor.bubbleUntil=clock.elapsedTime+6;}
   }catch(e){
     S.agentChat.push({id:uid(),from:'🤖 '+ag.name,text:'⚠️ '+e.message,at:Date.now()});
-  }
+  }finally{clearAgentActivity(ag.id);}
   save(); renderAi();
 });
 $('schedule-form').addEventListener('submit',async ev=>{
@@ -3134,6 +3214,7 @@ window.__vo={officeLayout,buildOffice,get lastLayout(){return lastLayout;},get s
   setAttendanceForTest(a){serverAttendance=a;renderServerPanel();},
   renderAttendanceRecords,loadAttendanceRecords,loadChatHistory,
   renderMeetingGroup,loadMeetingGroup,get meetingGroup(){return meetingGroup;},
+  setAgentActivity,clearAgentActivity,get agentActivity(){return agentActivity;},
   setAttendanceRecordsForTest(r){attendanceRecords=r;renderAttendanceRecords();},
   get attendanceRecords(){return attendanceRecords;},
   clearServerRoleForTest(){serverMode=false;serverCompany=null;serverMe=null;serverAttendance=null;attendanceRecords=null;renderAll();}};
