@@ -32,7 +32,33 @@
   .head-text{min-width:0;flex:1}
   .head-text h1{margin:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .head-text p{margin:1px 0 0;font-size:12px;color:var(--muted)}
-  .head-btns{display:flex;gap:8px}
+  .head-btns{display:flex;gap:8px;align-items:center}
+  /* Saklar tema matahari-bulan (pola video @frontiend, Martin 17 Des 2026):
+     pil senja ungu-merah muda-oranye saat terang, biru malam berbintang
+     lembut saat gelap; tombol bulat berisi cakrawala bergeser halus.
+     Hanya tampilan tombol ini yang berubah, perilaku S.dark tetap sama. */
+  #btn-dark{position:relative;width:88px;height:44px;flex:0 0 auto;padding:0;border-radius:999px;overflow:hidden;border:1px solid rgba(255,255,255,.65);background:#7c3aed;box-shadow:0 8px 22px rgba(76,29,149,.30),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -8px 16px rgba(76,29,149,.22);-webkit-tap-highlight-color:transparent}
+  #btn-dark::before,#btn-dark::after{content:"";position:absolute;inset:0;transition:opacity .45s ease}
+  #btn-dark::before{background:linear-gradient(100deg,#6d28d9 0%,#db2777 48%,#f97316 78%,#fbbf24 100%);opacity:1}
+  #btn-dark::after{background:
+    radial-gradient(circle at 18% 30%,rgba(255,255,255,.95) 0 1px,transparent 1.8px),
+    radial-gradient(circle at 34% 68%,rgba(191,219,254,.9) 0 1px,transparent 1.8px),
+    radial-gradient(circle at 52% 24%,rgba(255,255,255,.85) 0 1.2px,transparent 2px),
+    radial-gradient(circle at 68% 62%,rgba(147,197,253,.9) 0 1px,transparent 1.8px),
+    radial-gradient(circle at 84% 34%,rgba(255,255,255,.9) 0 1px,transparent 1.8px),
+    linear-gradient(100deg,#020617 0%,#172554 55%,#1e3a8a 100%);opacity:0}
+  body.dark #btn-dark::before{opacity:0}
+  body.dark #btn-dark::after{opacity:1}
+  #btn-dark:hover{border-color:rgba(255,255,255,.9)}
+  #btn-dark:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  #btn-dark .theme-icon{position:absolute;top:50%;z-index:2;transform:translateY(-50%);font-size:19px;line-height:1;pointer-events:none;text-shadow:0 1px 5px rgba(15,23,42,.55)}
+  #btn-dark .theme-sun{left:11px;color:#fff7cc}
+  #btn-dark .theme-moon{right:12px;color:#e0f2fe}
+  #btn-dark .theme-knob{position:absolute;left:4px;top:3px;z-index:1;width:36px;height:36px;border-radius:50%;overflow:hidden;background:linear-gradient(180deg,#fde68a 0%,#fb923c 52%,#be185d 100%);border:1px solid rgba(255,255,255,.75);box-shadow:0 4px 12px rgba(15,23,42,.35),inset 0 1px 0 rgba(255,255,255,.65);transform:translateX(0);transition:transform .45s cubic-bezier(.22,1,.36,1),background .45s ease}
+  #btn-dark .theme-horizon{position:absolute;left:-8px;right:-8px;bottom:-17px;height:25px;border-radius:50% 50% 0 0;background:rgba(76,29,149,.72)}
+  body.dark #btn-dark .theme-knob{transform:translateX(44px);background:linear-gradient(180deg,#dbeafe 0%,#60a5fa 48%,#1e3a8a 100%)}
+  body.dark #btn-dark .theme-horizon{background:rgba(2,6,23,.78)}
+  @media(prefers-reduced-motion:reduce){#btn-dark::before,#btn-dark::after,#btn-dark .theme-knob{transition:none}}
   .head-attendance{display:flex;align-items:center;gap:10px}
   #dash-clock-btn{white-space:nowrap;font-weight:700;padding:10px 16px;border-radius:999px;box-shadow:var(--shadow)}
   #dash-clock-btn:disabled{opacity:.55;cursor:not-allowed}
@@ -194,7 +220,7 @@
   </div>
   <div class="head-btns">
     <button id="btn-lang" title="Language">EN</button>
-    <button id="btn-dark" title="Mode terang/gelap">🌙</button>
+    <button id="btn-dark" type="button" role="switch" aria-checked="false" aria-label="Aktifkan mode gelap" title="Aktifkan mode gelap"><span class="theme-icon theme-sun" aria-hidden="true">☀</span><span class="theme-icon theme-moon" aria-hidden="true">☾</span><span class="theme-knob" aria-hidden="true"><span class="theme-horizon"></span></span></button>
   </div>
 </header>
 
@@ -1612,7 +1638,9 @@ function renderHeader(){
   const soft=new THREE.Color(S.color).lerp(new THREE.Color(S.dark?0x0d1526:0xffffff),S.dark?.55:.85);
   document.documentElement.style.setProperty('--accent-soft','#'+soft.getHexString());
   document.body.classList.toggle('dark',!!S.dark);
-  $('btn-dark').textContent=S.dark?'☀️':'🌙';
+  $('btn-dark').setAttribute('aria-checked',String(!!S.dark));
+  $('btn-dark').setAttribute('aria-label',S.dark?'Aktifkan mode terang':'Aktifkan mode gelap');
+  $('btn-dark').title=S.dark?'Aktifkan mode terang':'Aktifkan mode gelap';
   const on=S.employees.filter(e=>e.status==='online').length;
   $('online-badge').textContent=`● ${on} ${t('online')}`;
   document.title='Virtual Office — '+S.company;
